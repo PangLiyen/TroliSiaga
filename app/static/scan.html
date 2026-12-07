@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scan · TroliSiaga</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <p class="notice">Prototype with prop labels. Not a clinical system.</p>
+  <header>
+    <nav><a href="/scan">Scan</a> <a href="/dashboard">Dashboard</a> <a href="/pharmacy">Pharmacy</a> <a href="/find">Find</a> <a href="/metrics">Metrics</a></nav>
+    <form action="/find" role="search"><input name="q" type="search" placeholder="Find an item" aria-label="Find an item"><button>Find</button></form>
+  </header>
+  <p id="demo-speed" class="notice" hidden></p>
+  <p id="message" role="status" hidden></p>
+  <main>
+    <h1>Scan</h1>
+    <div id="content">Loading…</div>
+  </main>
+  <footer>One label = one unit: ampoules inside a box are not tracked. Items never scanned are not covered. "simulated" marks seeded demo data.</footer>
+  <script src="/static/common.js"></script>
+  <script src="/static/scan.js"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+# TroliSiaga checklist
+
+Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-spec.md](build-spec.md).
+**[you]** marks work that needs a person: a printer, a phone, an account or a decision.
+
+## Do early [you]
+- [ ] Find out what AI NXT needs submitted (repo, video, slides, live link). The spec does not say.
+- [ ] Choose a host with HTTPS and enough memory for OCR, and create the account (§10)
+- [ ] Check a printer and a phone are available for the label tests
+
+## Milestone 1: stock and movement (target: Tue 8)
+- [x] Tables `batches`, `events`, `transfers`, `checks`, `metrics` (§11)
+- [x] Append-only event log with all eight types (§5)
+- [x] Transfer states; arrival only by matching item and lot (§5)
+- [x] Stalled after `2 × walk + 5` minutes (§5)
+- [x] Planned moves, restocks and corrections are not usage (§5)
+- [x] Seed scene, labelled simulated (§11)
+
+## Milestone 2: forecast and decisions (target: Tue 8)
+- [x] Use rate updated from the log (§7.1–2)
+- [x] Usable stock and shortage probability per trolley (§7.3–4)
+- [x] Pharmacy days of cover, warn below 7 (§7.5)
+- [x] Alerts state stock, rate, probability and assumption or logged data (§7.6)
+- [x] Item and trolley status (§8)
+- [x] Sign-off by a named nurse; any use, scan or removal cancels it (§8)
+- [x] Transfer requests: pharmacy first, then a safe ward, else escalate (§8.1–2)
+- [x] Expiry-first picking (§8.3)
+- [x] Expiry redistribution suggestions, never automatic (§8.4, first to drop)
+- [x] Tests: unsafe donor refused, expired never suggested, sign-off cancels on use
+
+## Milestone 3: reading labels (target: Tue 8)
+- [x] Name matching: 0.85 or higher and 0.08 clear of the next best (§9)
+- [x] Contradicting strength is not a match (§9)
+- [x] Date formats; month only means last day (§9)
+- [x] Lot and expiry attach to the nearest name above; one name is one unit (§9)
+- [x] RapidOCR on the server, no API key; photos discarded (§9, §11)
+- [x] ArUco location marker, manual choice without one (§4)
+- [x] `POST /api/checks`, `/photos`, `/confirm`; confirm replaces that drawer only (§4)
+- [x] Confirm also matches arrivals and cancels sign-off (§5, §8)
+- [x] Rescan reductions confirmed as used, moved or error (§5)
+- [x] Manual entry fallback (§9)
+- [x] Tests: generated label sheet reads; look-alike and wrong strength refused
+
+## Milestone 4: pages (target: Wed 9)
+- [x] `/scan`: location, photos, review, record use, sign off
+- [x] `/dashboard`: building view, risk, stalled transfers, expiry moves, escalations
+- [x] `/pharmacy`: transfer queue
+- [x] `/find` and `GET /api/find`: typo tolerant, look-alikes separate, ordering (§6)
+- [x] Search box on every page (§6)
+- [x] Age of information and "stale" on every location (§4)
+- [x] "simulated" label, `demo_speed` shown, one-label-one-unit limit stated (§4, §7, §11)
+- [x] Live updates over `WS /ws`
+- [x] Full loop works in a browser
+
+## Milestone 5: real photos (target: Wed 9)
+- [x] Printable prop labels including one expired, plus location markers
+- [ ] **[you]** Print them
+- [ ] **[you]** Photograph with a phone; keep a set not used in development
+- [ ] `scripts/evaluate.py`: correct, wrong (reported separately), unread (§9)
+- [ ] Results recorded
+
+## Milestone 6: hosting and measurement (target: Wed 9)
+- [ ] Deploy with HTTPS, not a tunnel (§10)
+- [ ] Network label picker; round-trip time and photo size (§10, 5G-1)
+- [ ] Alert delivery time (§10, 5G-2)
+- [ ] Age of information per location (§10, 5G-3)
+- [ ] `/metrics` and `GET /api/metrics`; "not yet measured" where empty
+- [ ] **[you]** Collect timings on each network
+
+## Finish (target: Thu 10, before 10:00)
+- [ ] Rehearse the seven demo steps (§13). Have the judge swap something other than adrenaline,
+      so that step 5 turns amber rather than red.
+- [ ] README: setup, honest limits, roadmap (edge, slicing, RedCap)
+- [ ] **[you]** Submit
+
+## Open points the spec does not settle
+- A transfer request cannot be cancelled (no such state in §5). A bad scan could leave one in the queue.
+- A stale trolley (over 12 h) can still be signed off (§8 does not block it).
+- Put each drawer marker the same way up as the labels; it is used to turn photos upright.
+- A ward cannot give up expiring stock until its replacement has arrived (the donor safety rule).
+- `demo_speed` compresses stalled and stale times only, not the usage history.

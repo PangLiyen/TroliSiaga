@@ -1,0 +1,103 @@
+# Starting defaults, NOT validated facts. Items are illustrative, NOT a clinical checklist.
+
+settings:
+  demo_speed: 1              # >1 compresses time for the demo; must then be shown on screen
+  stale_after_hours: 12
+  resupply_horizon_hours: 24
+  prior_weight_days: 14
+  usage_window_days: 30
+  alert_probability: 0.30
+  pharmacy_min_cover_days: 7
+  pick_min_days_to_expiry: 30
+  expiring_within_days: 30
+  redistribute_within_days: 90
+  redistribute_min_gain: 0.2
+  name_similarity_min: 0.85
+  name_similarity_margin: 0.08
+
+# Names that must never be accepted as a checklist item, however similar they look.
+other_names: [noradrenaline, norepinephrine, ephedrine, apomorphine, amlodipine, amiloride,
+              azathioprine, adenine, glucagon, calcium chloride, magnesium chloride]
+
+# marker = ArUco id (DICT_4X4_50)
+locations:
+  PHARM:
+    name: Pharmacy store
+    kind: store
+    drawers: { shelf: { marker: 0 } }
+  ED:
+    name: Emergency Department
+    kind: trolley
+    drawers: { "1": { marker: 1 }, "2": { marker: 2 } }
+  WARD5A:
+    name: Ward 5A
+    kind: trolley
+    drawers: { "1": { marker: 3 }, "2": { marker: 4 } }
+  ICU:
+    name: Intensive Care Unit
+    kind: trolley
+    drawers: { "1": { marker: 5 }, "2": { marker: 6 } }
+  TRANSIT:
+    name: In transit
+    kind: transit
+    drawers: {}
+
+# One entry per pair; the same both ways.
+walk_minutes:
+  - [PHARM, ED, 4]
+  - [PHARM, WARD5A, 6]
+  - [PHARM, ICU, 5]
+  - [ED, WARD5A, 5]
+  - [ED, ICU, 3]
+  - [WARD5A, ICU, 4]
+
+# required = units per trolley. prior_use = assumed units per day (r0).
+items:
+  adrenaline:
+    name: Adrenaline
+    strength: 1 mg/mL
+    drawer: "1"
+    required: 5
+    prior_use: { ED: 1.0, WARD5A: 0.2, ICU: 0.6 }
+  atropine:
+    name: Atropine
+    strength: 0.6 mg/mL
+    drawer: "1"
+    required: 3
+    prior_use: { ED: 0.4, WARD5A: 0.1, ICU: 0.3 }
+  amiodarone:
+    name: Amiodarone
+    strength: 150 mg/3 mL
+    drawer: "1"
+    required: 2
+    prior_use: { ED: 0.3, WARD5A: 0.05, ICU: 0.2 }
+  adenosine:
+    name: Adenosine
+    strength: 6 mg/2 mL
+    drawer: "1"
+    required: 3
+    prior_use: { ED: 0.2, WARD5A: 0.05, ICU: 0.1 }
+  calcium_gluconate:
+    name: Calcium gluconate
+    strength: "10%"
+    drawer: "2"
+    required: 2
+    prior_use: { ED: 0.2, WARD5A: 0.05, ICU: 0.2 }
+  sodium_bicarbonate:
+    name: Sodium bicarbonate
+    strength: "8.4%"
+    drawer: "2"
+    required: 2
+    prior_use: { ED: 0.2, WARD5A: 0.05, ICU: 0.3 }
+  glucose:
+    name: Glucose
+    strength: "50%"
+    drawer: "2"
+    required: 2
+    prior_use: { ED: 0.3, WARD5A: 0.2, ICU: 0.1 }
+  magnesium_sulfate:
+    name: Magnesium sulfate
+    strength: "50%"
+    drawer: "2"
+    required: 2
+    prior_use: { ED: 0.1, WARD5A: 0.05, ICU: 0.2 }
