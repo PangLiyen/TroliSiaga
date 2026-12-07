@@ -1,0 +1,11 @@
+# Render blueprint. The public URL has no logins: see docs/DEPLOY.md.
+services:
+  - type: web
+    name: trolisiaga
+    runtime: docker
+    region: singapore
+    plan: standard
+    healthCheckPath: /api/metrics
+    envVars:
+      - key: TROLI_RECORD_METRICS
+        value: "1"

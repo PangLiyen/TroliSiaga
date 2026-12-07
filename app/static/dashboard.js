@@ -70,4 +70,4 @@ async function render() {
     } }, "Reset demo")));
 }
 act(render);
-live(() => render().catch((e) => show(e.message, true)));
+live(() => render().catch((e) => show(e.message, true)), true);

@@ -3,6 +3,13 @@
 Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-spec.md](build-spec.md).
 **[you]** marks work that needs a person: a printer, a phone, an account or a decision.
 
+## Status: Tue 8 Dec, 02:16 MYT
+
+- **Done:** milestones 1-4. 75 tests pass. Committed on `build/milestones-1-4` (`6ed45bb`), not pushed or merged.
+- **Part done:** milestone 5 (labels and accuracy script ready, no real photos yet); milestone 6 (timing capture built; not deployed, nothing measured).
+- **Biggest risk:** label reading has only been tested on generated images.
+- **Waiting on you:** submission format, hosting account, printing and phone photos.
+
 ## Do early [you]
 - [ ] Find out what AI NXT needs submitted (repo, video, slides, live link). The spec does not say.
 - [ ] Choose a host with HTTPS and enough memory for OCR, and create the account (§10)
@@ -56,15 +63,17 @@ Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-s
 - [x] Printable prop labels including one expired, plus location markers
 - [ ] **[you]** Print them
 - [ ] **[you]** Photograph with a phone; keep a set not used in development
-- [ ] `scripts/evaluate.py`: correct, wrong (reported separately), unread (§9)
+- [x] `scripts/evaluate.py`: correct, wrong (reported separately), unread (§9)
 - [ ] Results recorded
 
 ## Milestone 6: hosting and measurement (target: Wed 9)
+- [x] Deployment files ([DEPLOY.md](DEPLOY.md)); not build-tested, no Docker here
+- [ ] **[you]** Choose a host with at least 1 GB memory (about 700 MB peak measured on a Mac) and approve pushing
 - [ ] Deploy with HTTPS, not a tunnel (§10)
-- [ ] Network label picker; round-trip time and photo size (§10, 5G-1)
-- [ ] Alert delivery time (§10, 5G-2)
-- [ ] Age of information per location (§10, 5G-3)
-- [ ] `/metrics` and `GET /api/metrics`; "not yet measured" where empty
+- [x] Network label picker; round-trip time and photo size (§10, 5G-1)
+- [x] Alert delivery time, with stalled alerts pushed (§10, 5G-2)
+- [x] Age of information per location (§10, 5G-3): shown on the dashboard and in search
+- [x] `/metrics` and `GET /api/metrics`; "not yet measured" where empty (records only with `TROLI_RECORD_METRICS=1`)
 - [ ] **[you]** Collect timings on each network
 
 ## Finish (target: Thu 10, before 10:00)
@@ -77,5 +86,6 @@ Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-s
 - A transfer request cannot be cancelled (no such state in §5). A bad scan could leave one in the queue.
 - A stale trolley (over 12 h) can still be signed off (§8 does not block it).
 - Put each drawer marker the same way up as the labels; it is used to turn photos upright.
+- OCR can read 0 as O in lot numbers. Strict matching is kept, so the nurse corrects it at review.
 - A ward cannot give up expiring stock until its replacement has arrived (the donor safety rule).
 - `demo_speed` compresses stalled and stale times only, not the usage history.

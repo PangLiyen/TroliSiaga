@@ -30,12 +30,22 @@ async function upload() {
   const form = new FormData();
   form.append("photo", file);
   show("Reading the photo…");
+  const started = performance.now();
   const review = await api("/api/checks/" + check.id + "/photos", { method: "POST", body: form });
+  sendTimings(performance.now() - started, review.server_ms, file.size);
   photoInput.value = "";
   check.review = review;
   check.rows = review.units.map((u) => ({ ...u }));
   show("");
   drawReview();
+}
+
+function sendTimings(roundTrip, serverMs, bytes) {
+  if (!network()) return;
+  const values = { photo_round_trip_ms: roundTrip, photo_network_ms: Math.max(roundTrip - serverMs, 0), photo_bytes: bytes };
+  for (const [kind, value] of Object.entries(values)) {
+    post("/api/metrics", { kind, value, network: network() }).catch(() => {});
+  }
 }
 
 async function byHand() {

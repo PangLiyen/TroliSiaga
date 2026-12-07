@@ -26,4 +26,4 @@ async function render() {
     cards.length ? el("div", { class: "cards" }, cards) : el("p", {}, "No transfers."));
 }
 act(render);
-live(() => render().catch((e) => show(e.message, true)));
+live(() => render().catch((e) => show(e.message, true)), true);

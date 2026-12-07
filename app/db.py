@@ -101,9 +101,12 @@ def transaction(conn: sqlite3.Connection):
 
 
 def reset(conn: sqlite3.Connection) -> None:
-    """Empty the database (demo only). Dropping is the only way past append-only."""
+    """Empty the demo scene. Dropping is the only way past append-only.
+
+    Measured timings are real and are kept.
+    """
     conn.execute("PRAGMA foreign_keys = OFF")
-    for table in TABLES:
+    for table in (t for t in TABLES if t != "metrics"):
         conn.execute(f"DROP TABLE IF EXISTS {table}")
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)

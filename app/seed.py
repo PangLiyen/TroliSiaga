@@ -44,8 +44,10 @@ def seed(conn, cfg: Config, now: datetime | None = None) -> None:
                     if (key, location) == ("adrenaline", "ED"):
                         # Demo step 5: two uses raise the risk without going short.
                         qty = max(qty, item["required"] + 2)
+                # Prop lots avoid 0 and 1, which OCR confuses with O and I in this print.
+                lot = f"{'PH' if store else 'TR'}{(n + 1) * 111}"
                 stock.add_units(
-                    conn, item=key, lot=f"SIM{n:02d}{'P' if store else 'T'}",
+                    conn, item=key, lot=lot,
                     expiry=expiry(400 if store else 200), qty=qty, location=location,
                     drawer="shelf" if store else item["drawer"],
                     last_verified=(now - timedelta(

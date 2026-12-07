@@ -1,6 +1,12 @@
 """FastAPI app. One server process."""
+import asyncio
+import json
+import logging
 import os
+import time
+from contextlib import asynccontextmanager
 from datetime import date, datetime
+from statistics import median
 from typing import Literal
 
 from fastapi import (Depends, FastAPI, File, HTTPException, Request, UploadFile, WebSocket,
@@ -17,8 +23,18 @@ from .seed import seed
 STATIC = ROOT / "app" / "static"
 PAGES = ("scan", "dashboard", "pharmacy", "find", "metrics")
 MAX_PHOTO_BYTES = 15 * 1024 * 1024
+READING_RESULTS = ROOT / "docs" / "reading-results.json"  # scripts/evaluate.py
 
-app = FastAPI(title="TroliSiaga (prototype, prop labels only)")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    watcher = asyncio.create_task(watch_for_stalled())
+    yield
+    watcher.cancel()
+
+
+app = FastAPI(title="TroliSiaga (prototype, prop labels only)", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -30,6 +46,87 @@ def database_path() -> str:
     return path
 
 
+def recording() -> bool:
+    """Timings count only on the hosted server (spec section 10): set this there."""
+    return os.environ.get("TROLI_RECORD_METRICS") == "1"
+
+
+def save_metric(conn, kind: str, value: float, network: str) -> None:
+    conn.execute("INSERT INTO metrics (ts, kind, value, network_label) VALUES (?,?,?,?)",
+                 (db.utcnow().isoformat(), kind, value, network))
+
+
+def alert_marks() -> tuple:
+    """Changes when there is a new request, a dispatch, or a newly stalled transfer."""
+    conn = db.connect(database_path())
+    try:
+        newest = conn.execute("SELECT COALESCE(MAX(id), 0) FROM events"
+                              " WHERE type IN ('planned_transfer','dispatched')").fetchone()[0]
+        stalled = frozenset(t["id"] for t in
+                            transfers.listing(conn, get_config(), db.utcnow()) if t["stalled"])
+        return newest, stalled
+    finally:
+        conn.close()
+
+
+class Hub:
+    """Open pages. An alert is timed from sending it until a page has shown it."""
+
+    def __init__(self):
+        self.listeners: set[WebSocket] = set()
+        self.sent: dict[int, tuple[float, set]] = {}
+        self.marks: tuple | None = None
+        self.number = 0
+
+    async def announce(self, only_if_alert: bool = False) -> None:
+        marks = alert_marks()
+        before = self.marks or (0, frozenset())
+        alert = marks[0] > before[0] or bool(marks[1] - before[1])
+        self.marks = marks
+        if only_if_alert and not alert:
+            return
+        self.number += 1
+        if alert:
+            self.sent[self.number] = (time.monotonic(), set())
+            self.sent.pop(self.number - 100, None)
+        for socket in list(self.listeners):
+            try:
+                await socket.send_json({"id": self.number, "alert": alert})
+            except Exception:  # a page that has gone away
+                self.listeners.discard(socket)
+
+    def acknowledged(self, socket: WebSocket, text: str) -> None:
+        """{"ack": id, "network": label} from a page that has drawn the alert."""
+        try:
+            message = json.loads(text)
+            sent_at, seen = self.sent[message["ack"]]
+            network = message["network"]
+        except (ValueError, KeyError, TypeError):
+            return
+        if socket in seen or network not in get_config().network_labels or not recording():
+            return
+        seen.add(socket)
+        conn = db.connect(database_path())
+        try:
+            save_metric(conn, "alert_delivery_ms", (time.monotonic() - sent_at) * 1000, network)
+        finally:
+            conn.close()
+
+
+hub = Hub()
+
+
+async def watch_for_stalled(every_seconds: float = 5) -> None:
+    """A transfer stalls with time, not with a request, so look for it and push it."""
+    hub.marks = alert_marks()
+    while True:
+        await asyncio.sleep(every_seconds)
+        try:
+            await hub.announce(only_if_alert=True)
+        except Exception:  # never let one bad pass end the watch
+            logging.getLogger(__name__).exception("stalled check failed")
+
+
 def get_conn():
     conn = db.connect(database_path())
     try:
@@ -38,31 +135,25 @@ def get_conn():
         conn.close()
 
 
-listeners: set[WebSocket] = set()
-
-
 @app.middleware("http")
 async def announce_changes(request: Request, call_next):
     """Tell open pages to reload their data after any successful change."""
     response = await call_next(request)
-    if request.method == "POST" and response.status_code < 300:
-        for socket in list(listeners):
-            try:
-                await socket.send_text("changed")
-            except Exception:  # a page that has gone away
-                listeners.discard(socket)
+    path = request.url.path
+    if request.method == "POST" and response.status_code < 300 and path != "/api/metrics":
+        await hub.announce()
     return response
 
 
 @app.websocket("/ws")
 async def live(socket: WebSocket):
     await socket.accept()
-    listeners.add(socket)
+    hub.listeners.add(socket)
     try:
         while True:
-            await socket.receive_text()
+            hub.acknowledged(socket, await socket.receive_text())
     except WebSocketDisconnect:
-        listeners.discard(socket)
+        hub.listeners.discard(socket)
 
 
 @app.exception_handler(stock.StockError)
@@ -155,10 +246,34 @@ def find_stock(q: str = "", here: str | None = None, conn=Depends(get_conn),
     return {"query": q, "groups": find.find(conn, cfg, q, here, db.utcnow())}
 
 
+class Timing(BaseModel):
+    kind: Literal["photo_round_trip_ms", "photo_network_ms", "photo_bytes"]
+    value: float = Field(ge=0, le=100_000_000)
+    network: str
+
+
 @app.get("/api/metrics")
-def metrics(conn=Depends(get_conn)):
+def metrics(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
     rows = conn.execute("SELECT * FROM metrics ORDER BY id").fetchall()
-    return {"timings": [dict(r) for r in rows], "reading_accuracy": None}
+    grouped: dict = {}
+    for r in rows:
+        grouped.setdefault((r["kind"], r["network_label"]), []).append(r["value"])
+    summary = [{"kind": kind, "network": network, "count": len(values),
+                "median": median(values), "min": min(values), "max": max(values)}
+               for (kind, network), values in sorted(grouped.items())]
+    accuracy = (json.loads(READING_RESULTS.read_text())
+                if READING_RESULTS.exists() else None)
+    return {"recording": recording(), "network_labels": cfg.network_labels, "summary": summary,
+            "timings": [dict(r) for r in rows], "reading_accuracy": accuracy}
+
+
+@app.post("/api/metrics")
+def add_timing(body: Timing, conn=Depends(get_conn), cfg: Config = Depends(get_config)):
+    if body.network not in cfg.network_labels:
+        raise HTTPException(422, "unknown network label")
+    if recording():
+        save_metric(conn, body.kind, body.value, body.network)
+    return {"recorded": recording()}
 
 
 @app.post("/api/usage")
@@ -228,6 +343,7 @@ def new_check(body: NewCheck, conn=Depends(get_conn), cfg: Config = Depends(get_
 @app.post("/api/checks/{check_id}/photos")
 def check_photo(check_id: int, photo: UploadFile = File(...), conn=Depends(get_conn),
                 cfg: Config = Depends(get_config)):
+    started = time.monotonic()
     data = photo.file.read(MAX_PHOTO_BYTES + 1)
     if len(data) > MAX_PHOTO_BYTES:
         raise HTTPException(413, "photo is too large")
@@ -239,7 +355,8 @@ def check_photo(check_id: int, photo: UploadFile = File(...), conn=Depends(get_c
     markers = vision.marker_places(image, cfg)
     with db.transaction(conn):
         checks.add_photo(conn, cfg, check_id=check_id, reading=reading, markers=markers)
-        return checks.review(conn, cfg, check_id, db.utcnow())
+        review = checks.review(conn, cfg, check_id, db.utcnow())
+    return {**review, "server_ms": (time.monotonic() - started) * 1000}
 
 
 @app.post("/api/checks/{check_id}/confirm")

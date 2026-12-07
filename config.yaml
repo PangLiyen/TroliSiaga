@@ -15,6 +15,9 @@ settings:
   name_similarity_min: 0.85
   name_similarity_margin: 0.08
 
+# The tester picks one: a web page cannot detect 5G.
+network_labels: [5G, 4G, Wi-Fi]
+
 # Names that must never be accepted as a checklist item, however similar they look.
 other_names: [noradrenaline, norepinephrine, ephedrine, apomorphine, amlodipine, amiloride,
               azathioprine, adenine, glucagon, calcium chloride, magnesium chloride]

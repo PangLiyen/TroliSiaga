@@ -2,6 +2,7 @@ import io
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app import labels
 from app.main import PAGES, app
@@ -56,6 +57,17 @@ def test_photo_to_confirm(client, cfg):
     assert client.get("/api/state").json()["trolleys"]["ED"]["state"] == "not ready"
 
 
+@pytest.mark.parametrize("colour", ["white", "black"])
+def test_photo_without_a_marker_is_read_not_rejected(client, colour):
+    buffer = io.BytesIO()
+    Image.new("RGB", (800, 600), colour).save(buffer, "JPEG")
+    check = client.post("/api/checks", json={"who": "A"}).json()["id"]
+    review = client.post(f"/api/checks/{check}/photos",
+                         files={"photo": ("a.jpg", buffer.getvalue(), "image/jpeg")})
+    assert review.status_code == 200
+    assert (review.json()["location"], review.json()["units"]) == (None, [])
+
+
 def test_bad_photo_refused(client):
     check = client.post("/api/checks", json={"who": "A"}).json()["id"]
     sent = client.post(f"/api/checks/{check}/photos",
@@ -66,7 +78,36 @@ def test_bad_photo_refused(client):
 def test_find_metrics_and_live_updates(client):
     found = client.get("/api/find", params={"q": "adrenaline", "here": "ED"}).json()
     assert found["groups"][0]["results"][0]["location"] == "ED"
-    assert client.get("/api/metrics").json() == {"timings": [], "reading_accuracy": None}
+    metrics = client.get("/api/metrics").json()
+    assert (metrics["timings"], metrics["recording"]) == ([], False)
     with client.websocket_connect("/ws") as socket:
         client.post("/api/usage", json={"item": "glucose", "location": "ED", "who": "A"})
-        assert socket.receive_text() == "changed"
+        assert "alert" in socket.receive_json()
+
+
+def test_timings_only_recorded_when_hosted(client, monkeypatch):
+    sample = {"kind": "photo_bytes", "value": 1000, "network": "5G"}
+    assert client.post("/api/metrics", json=sample).json() == {"recorded": False}
+    monkeypatch.setenv("TROLI_RECORD_METRICS", "1")
+    assert client.post("/api/metrics", json=sample).json() == {"recorded": True}
+    assert client.post("/api/metrics", json={**sample, "network": "6G"}).status_code == 422
+    client.post("/api/demo/reset")  # measured timings survive a demo reset
+    [row] = client.get("/api/metrics").json()["summary"]
+    assert (row["network"], row["count"], row["median"]) == ("5G", 1, 1000)
+
+
+def test_alert_delivery_is_timed_once_per_screen(client, monkeypatch):
+    monkeypatch.setenv("TROLI_RECORD_METRICS", "1")
+    with client.websocket_connect("/ws") as socket:
+        client.post("/api/transfers", json={"source": "PHARM", "destination": "ED", "who": "A",
+                                            "lines": [{"item": "glucose", "qty": 1}]})
+        message = socket.receive_json()
+        assert message["alert"]
+        for _ in range(2):
+            socket.send_json({"ack": message["id"], "network": "4G"})
+        socket.send_text("not json")
+        client.post("/api/usage", json={"item": "magnesium_sulfate", "location": "ICU",
+                                        "who": "A", "qty": 1})
+        socket.receive_json()
+    timings = client.get("/api/metrics").json()["timings"]
+    assert [t["kind"] for t in timings] == ["alert_delivery_ms"]

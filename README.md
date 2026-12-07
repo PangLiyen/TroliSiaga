@@ -24,6 +24,17 @@ Then open http://127.0.0.1:8000. API docs are at `/docs`.
 A phone needs to reach the server: run with `--host 0.0.0.0` on a trusted network and open `http://<computer-ip>:8000`.
 There are no logins, so anyone who can reach the server can change or reset the data.
 
+## Measure reading accuracy
+
+1. Print `data/prop-labels.pdf` once. Do not run `make_labels.py` again afterwards (the dates would change).
+2. Put trial photos in `data/photos/dev`, and photos you will not tune against in `data/photos/test`.
+   Start each file name with the page it shows: `page1-a.jpg`, `page2-dim.jpg`, `page3.jpg`.
+3. Try: `uv run python scripts/evaluate.py data/photos/dev --no-record`
+4. Measure: `uv run python scripts/evaluate.py` (records `docs/reading-results.json`, shown on **Metrics**).
+
+AirDropped iPhone photos are HEIC; convert with `sips -s format jpeg IN.heic --out page1-a.jpg`.
+The prop lot numbers mostly avoid 0 and 1, so real lot numbers may be misread more often.
+
 ## Test
 
 ```sh
@@ -40,7 +51,7 @@ Full specification: [docs/build-spec.md](docs/build-spec.md). Task list: [docs/C
 | 2 | Forecast, status, replenishment, redistribution | Done |
 | 3 | Matching, date parsing, OCR, location marker | Done on generated sheets; real photos not yet measured |
 | 4 | Scan, dashboard, pharmacy and find pages | Done; loop checked in desktop Chrome with generated images |
-| 5 | Printable prop labels | Labels ready; real phone photos not yet tried |
-| 6 | Hosted with HTTPS, metrics | Not started |
+| 5 | Printable prop labels | Labels and accuracy script ready; real phone photos not yet tried |
+| 6 | Hosted with HTTPS, metrics | Timing capture built; not deployed ([how](docs/DEPLOY.md)) |
 
 Reading accuracy and timings: **not yet measured**.

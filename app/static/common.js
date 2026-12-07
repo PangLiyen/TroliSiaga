@@ -73,11 +73,32 @@ async function loadState() {
   return state;
 }
 
+// The tester says which network this device is on. A web page cannot detect 5G.
+const network = () => localStorage.getItem("network") || "";
+
+async function networkPicker() {
+  const { network_labels } = await api("/api/metrics");
+  const picker = el("select", { "aria-label": "Network for timings",
+    onchange: () => localStorage.setItem("network", picker.value) },
+    el("option", { value: "" }, "Network: not set"),
+    network_labels.map((n) => el("option", { value: n, selected: n === network() }, "Network: " + n)));
+  document.querySelector("header").append(picker);
+}
+networkPicker().catch(() => {});
+
 // Reload on any change, and every 15 s so ages and stalled flags move on.
-function live(refresh) {
+// Pages that alert people (alerts = true) report back once the alert is on screen.
+function live(refresh, alerts) {
   const connect = () => {
     const socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
-    socket.onmessage = refresh;
+    socket.onmessage = async (event) => {
+      const message = JSON.parse(event.data);
+      await refresh();
+      if (alerts && message.alert && !document.hidden) {
+        show("Transfer alert: the list below has changed.");
+        if (network()) socket.send(JSON.stringify({ ack: message.id, network: network() }));
+      }
+    };
     socket.onclose = () => setTimeout(connect, 3000);
   };
   connect();

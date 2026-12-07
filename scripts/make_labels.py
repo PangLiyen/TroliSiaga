@@ -4,7 +4,10 @@ Pages 1-2 are the ED drawers as seeded. Page 3 holds spares to cut out and swap 
 
 Usage: uv run python scripts/make_labels.py
 Lots match the seed scene, so arrivals from the pharmacy can be confirmed by photo.
+Also writes data/labels-truth.json, what is printed on each page, for scripts/evaluate.py.
+Dates depend on the day you run it: do not run it again after printing.
 """
+import json
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -25,12 +28,22 @@ def main() -> None:
         return {"name": cfg.items[item]["name"], "strength": cfg.items[item]["strength"],
                 "lot": lot, "expiry": expiry}
 
-    pages = []
+    pages, truth = [], {}
+
+    def add_page(location: str, drawer: str, units: list[dict]) -> None:
+        pages.append(labels.sheet(cfg, location, drawer, units))
+        keys = {v["name"]: k for k, v in cfg.items.items()}
+        truth[f"page{len(pages)}"] = {
+            "marker": [location, drawer],
+            # item null: a decoy that must not be read as anything.
+            "units": [{"item": keys.get(u["name"]), "lot": u["lot"], "expiry": u["expiry"]}
+                      for u in units]}
+
     for drawer in cfg.locations["ED"]["drawers"]:
         units = [label(r["item"], r["lot"], r["expiry"]) for r in conn.execute(
             "SELECT * FROM batches WHERE location='ED' AND drawer=? ORDER BY item", (drawer,))
             for _ in range(r["qty"])]
-        pages.append(labels.sheet(cfg, "ED", drawer, units))  # one drawer, one sheet
+        add_page("ED", drawer, units)  # one drawer, one sheet
     # Spares to swap in: pharmacy deliveries, one expired label, one look-alike.
     spares = [label(r["item"], r["lot"], r["expiry"]) for r in conn.execute(
         "SELECT * FROM batches WHERE location='PHARM' AND item IN"
@@ -39,11 +52,12 @@ def main() -> None:
                         (date.today() - timedelta(days=30)).isoformat()))
     spares.append({**label("adrenaline", "NOR001", spares[0]["expiry"]),
                    "name": "Noradrenaline"})
-    pages.append(labels.sheet(cfg, "PHARM", "shelf", spares))
+    add_page("PHARM", "shelf", spares)
 
     out = ROOT / "data" / "prop-labels.pdf"
     out.parent.mkdir(exist_ok=True)
     pages[0].save(out, save_all=True, append_images=pages[1:], resolution=150)
+    (out.parent / "labels-truth.json").write_text(json.dumps(truth, indent=1))
     print(f"{len(pages)} pages -> {out}")
 
 

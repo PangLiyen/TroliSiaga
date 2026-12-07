@@ -12,6 +12,7 @@ from .config import Config
 from .matching import Line
 
 _lock = threading.Lock()
+MAX_SIDE = 2000
 
 
 @lru_cache
@@ -27,6 +28,10 @@ def decode(data: bytes) -> np.ndarray:
         image = None
     if image is None:
         raise ValueError("not a readable photo (use JPEG or PNG)")
+    # The OCR works at this size anyway; shrinking first saves much memory.
+    scale = MAX_SIDE / max(image.shape[:2])
+    if scale < 1:
+        image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     return image
 
 
@@ -49,8 +54,8 @@ def _detect(image: np.ndarray):
 
 def upright(image: np.ndarray) -> np.ndarray:
     """Turn a sideways or upside-down photo, using the marker as "up"."""
-    corners, ids = _detect(image)
-    if ids is None:
+    corners, _ = _detect(image)
+    if not len(corners):  # "no ids" may be None or empty, depending on the OpenCV version
         return image
     top_left, top_right = corners[0][0][0], corners[0][0][1]
     dx, dy = top_right - top_left
