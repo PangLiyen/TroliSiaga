@@ -21,22 +21,26 @@ def normalise_lot(value: str | None) -> str:
 
 
 def _events(conn, item: str, lot: str) -> list[dict]:
-    """Every event for this lot, deduplicated: one meaning per (batch, type, destination).
+    """Every logged event for this lot, oldest first.
 
-    A single use of one unit in a four-unit batch logs four identical rows, and a scan
-    logs one corrected row per accepted difference. Summing those would overstate the
-    movement, so they are collapsed on (expiry, qty, from, to, reason) and counted.
+    Rows that look alike are separate movements (two "Used 1" taps), so none are merged.
     """
     rows = conn.execute(
-        "SELECT MIN(id) AS id, MIN(ts) AS ts, type, item, expiry, qty, \"from\", \"to\","
-        " who, reason, simulated, COUNT(*) AS repeats"
-        " FROM events WHERE item = ? AND lot IS NOT NULL"
-        " AND UPPER(TRIM(lot)) = ?"
-        ' GROUP BY type, expiry, qty, "from", "to", who, reason, simulated'
+        'SELECT id, ts, type, item, expiry, qty, "from", "to", who, reason, simulated'
+        " FROM events WHERE item = ? AND lot IS NOT NULL AND UPPER(TRIM(lot)) = ?"
         " ORDER BY ts, id",
         (item, lot),
     ).fetchall()
     return [{**dict(r), "simulated": bool(r["simulated"])} for r in rows]
+
+
+def _verified_units(conn, item: str, lot: str, now: datetime) -> int:
+    """Seen, dated and still in date. Counted per batch, so no part vouches for another."""
+    return conn.execute(
+        "SELECT COALESCE(SUM(qty), 0) FROM batches WHERE item = ? AND lot IS NOT NULL"
+        " AND UPPER(TRIM(lot)) = ? AND last_verified IS NOT NULL AND expiry >= ?",
+        (item, lot, local_date(now).isoformat()),
+    ).fetchone()[0]
 
 
 def _holders(conn, item: str, lot: str, now: datetime) -> list[dict]:
@@ -86,7 +90,7 @@ def _movement(events: list[dict], holders: list[dict]) -> dict:
 def history(conn, cfg: Config, item: str, lot: str | None, now: datetime) -> dict:
     """An ordered timeline for one lot, plus what is recorded present now.
 
-    Read-only: two SELECTs and nothing else.
+    Read-only: SELECTs and nothing else.
     """
     if item not in cfg.items:
         raise StockError(f"unknown item: {item}")
@@ -99,15 +103,14 @@ def history(conn, cfg: Config, item: str, lot: str | None, now: datetime) -> dic
     return {
         "item": item, "name": cfg.items[item]["name"],
         "strength": cfg.items[item]["strength"], "lot": key,
-        # What the append-only log says happened, in order, with repeats counted.
+        # What the append-only log says happened, in order.
         # Named apart from "current" below, because the two are different figures.
         "events": events,
         "history": _movement(events, holders),
         # What is recorded present right now. A different figure from the movement above.
         "holders": holders,
         "current": {
-            "verified_units": sum(h["qty"] for h in holders
-                                  if h["last_verified"] and h["expiry"]),
+            "verified_units": _verified_units(conn, item, key, now),
             "recorded_units": sum(h["qty"] for h in holders),
             "locations": {h["location"]: h["qty"] for h in holders},
             "expired_units": sum(h["qty"] for h in holders if h["expired"]),

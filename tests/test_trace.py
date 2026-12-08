@@ -304,3 +304,36 @@ def test_trace_route_writes_nothing(client):
     after = client.get("/api/state").json()
     assert [b["qty"] for b in after["batches"]] == [b["qty"] for b in before["batches"]]
     assert len(after["events"]) == len(before["events"])
+
+
+# --- identical entries and expired stock --------------------------------------
+
+def test_identical_uses_are_each_counted_and_listed(conn, cfg):
+    """Three "Used 1" taps by one nurse are three uses, even if the rows look alike."""
+    put(conn, cfg, "ED", 5)
+    for minute in (1, 2, 3):
+        stock.record_use(conn, cfg, item="adrenaline", location="ED", qty=1, who="N",
+                         now=NOW + timedelta(minutes=minute))
+    history = trace.history(conn, cfg, "adrenaline", "AB777", NOW + timedelta(hours=1))
+    assert history["history"]["used"] == 3
+    assert history["history"]["consumed_or_removed"] == 3
+    assert types(history) == ["received", "used", "used", "used"]
+    assert len({e["ts"] for e in history["events"]}) == 4  # each keeps its own time
+
+
+def test_expired_units_are_not_verified_stock(conn, cfg):
+    put(conn, cfg, "PHARM", 3, days=-1)
+    history = trace.history(conn, cfg, "adrenaline", "AB777", NOW)
+    assert history["current"]["verified_units"] == 0
+    assert history["current"]["expired_units"] == 3
+    assert history["current"]["recorded_units"] == 3
+
+
+def test_only_the_verified_part_of_a_drawer_is_counted(conn, cfg):
+    """The same lot twice in one drawer: one part dated and seen, one never verified."""
+    put(conn, cfg, "PHARM", 2)
+    stock.add_units(conn, item="adrenaline", lot="AB777", expiry=None, qty=3,
+                    location="PHARM", drawer="shelf", last_verified=None)
+    history = trace.history(conn, cfg, "adrenaline", "AB777", NOW)
+    assert history["current"]["verified_units"] == 2
+    assert history["current"]["recorded_units"] == 5

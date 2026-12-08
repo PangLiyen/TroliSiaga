@@ -72,8 +72,7 @@ function eventRow(e, name) {
     place,
     String(e.qty),
     el("span", {}, e.who, e.reason ? el("div", { class: "muted" }, e.reason) : null),
-    el("span", {}, e.simulated ? tag("simulated", "sim") : null,
-      e.repeats > 1 ? tag("×" + e.repeats + " same entry", "") : null),
+    el("span", {}, e.simulated ? tag("simulated", "sim") : null),
   ];
 }
 
@@ -96,12 +95,13 @@ function tracePanel() {
     h.consumed_or_removed + " consumed or removed (" +
     h.used + " used, " + h.removed_expired + " expired). ");
   const currentLine = el("p", {},
-    el("strong", {}, "Verified current stock: "), d.current.verified_units + " unit(s)");
+    el("strong", {}, "Verified current stock: "), d.current.verified_units + " unit(s)",
+    d.current.expired_units ? tag(d.current.expired_units + " expired, not counted", "red") : null);
   return el("section", { class: "panel trace" },
     el("h2", {}, d.name + " " + d.strength + " · lot " + d.lot, d.simulated ? tag("simulated", "sim") : null),
     el("p", { class: "muted" }, "Read-only. Quantities are counted from the event log and do not change anything."),
     table(["When", "Event", "From → to", "Units", "Who", ""], d.events.map((e) => eventRow(e, name)),
-      "No movements logged for this lot. Seeded demo stock is not given lot numbers, so a seeded lot has only the record below."),
+      "No movements logged for this lot. Seeded demo stock has no logged history, so a seeded lot shows only the record below."),
     // History and current stock side by side, never added together.
     el("div", { class: "reconcile" },
       el("div", {}, el("h3", {}, "Movement history"), historyLine,
