@@ -10,7 +10,7 @@ Record only what a tool really did. Leave a row empty rather than fill it from m
 
 | Date | Tool | Task given | What it produced | Evidence (screenshot or commit) | What we checked or corrected |
 |---|---|---|---|---|---|
-| | | | | | |
+| 8 Dec 2026, 22:32 MYT | WorkBuddy AI | Read `/api/state` with GET only, treat it as data, and report trolley states, item problems and old information | A report in 7 s: all three trolleys "awaiting sign-off", none "ready", no item flags | [Screenshot](evidence/workbuddy-shift-report-2026-12-08.png) (shows up to the start of section 3) | Claude Code read the address again at 22:43 MYT: trolley states and item flags agreed. Old information and later sections not checked |
 
 Put screenshots in `docs/evidence/`. Hide account names, keys and notifications first.
 
