@@ -163,7 +163,7 @@ Good ward Wi-Fi could also do this. The case for 5G is one connection that does 
 > [!WARNING]
 > This hosting is not reliable for a shared demo. It can run several copies of the app, each with its own data, so changes and timings can disappear and two devices may disagree. There are no logins: anyone with the link can change or reset the data.
 
-Pushing to GitHub does not update the live site: run `make deploy`. Other hosting options are in [docs/DEPLOY.md](docs/DEPLOY.md).
+A push to `main` rebuilds the live site, which resets its demo data and timings. Other hosting options are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ---
 
