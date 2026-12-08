@@ -1,0 +1,26 @@
+# Fly.io config. See docs/DEPLOY.md.
+app = "trolisiaga"
+primary_region = "sin"
+
+[build]
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = false
+  min_machines_running = 1
+
+# One persistent process: live updates and WebSocket state are in memory.
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1
+
+# SQLite lives here so it survives restarts.
+[mounts]
+  source = "troli_data"
+  destination = "/srv/data"
+
+[env]
+  TROLI_RECORD_METRICS = "1"
