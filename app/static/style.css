@@ -49,6 +49,10 @@ header + .notice { margin: 0; border-radius: 0; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.6rem; margin: 0.6rem 0 0.9rem; }
 .stat strong { display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
 .stat .muted { display: block; font-size: 0.8rem; }
+a.stat { color: inherit; text-decoration: none; }
+a.stat:hover { background: var(--accent-soft); }
+details.panel > summary { font-weight: 700; color: var(--ink); padding: 0; }
+details.panel[open] > summary { margin-bottom: 0.6rem; }
 .edge-red { border-left: 5px solid var(--red); }
 .edge-amber { border-left: 5px solid var(--amber); }
 .edge-green { border-left: 5px solid var(--green); }
@@ -71,6 +75,25 @@ button.trace { margin-left: 0.3rem; padding: 0.2rem 0.5rem; min-height: 1.9rem; 
 .reconcile > div { background: var(--page); border-radius: 10px; padding: 0.7rem; }
 #message.error, p.error { color: #842029; }
 
+/* Runner tasks: read at arm's length while walking. */
+.task { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0.9rem; }
+.route { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin: 0.6rem 0; }
+.route span { display: block; }
+.route strong { font-size: 1.25rem; line-height: 1.2; }
+button.wide { width: 100%; min-height: 3.2rem; font-size: 1.05rem; }
+.handover { background: var(--accent-soft); border-radius: 8px; padding: 0.6rem; margin-bottom: 0; }
+
+/* Use by hour: single series, thin columns from a shared baseline. */
+figure.hours { margin: 0; }
+.hours figcaption { display: flex; flex-direction: column; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 5.5rem; margin-top: 0.4rem;
+  border-bottom: 1px solid #b9c6cb; }
+.bars span { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.bars span:hover { background: var(--accent-soft); }
+.bars i { display: block; width: 100%; background: var(--accent); border-radius: 3px 3px 0 0; }
+.axis { display: flex; justify-content: space-between; font-size: 0.75rem; }
+summary { cursor: pointer; padding: 0.4rem 0; color: var(--accent); }
+
 .stats.three { grid-template-columns: repeat(3, 1fr); }
 .stats.three strong { font-size: 1.25rem; }
 .scroll { overflow-x: auto; }
@@ -86,10 +109,19 @@ tr:last-child td { border-bottom: 0; }
 .tag.sim { background: #ece6f8; color: #432874; font-weight: 500; }
 
 @media (max-width: 40rem) {
-  header form { order: 3; flex: 1; }
+  header form { order: 3; flex: 1 1 12rem; }
   header form input { flex: 1; min-width: 0; }
-  header > select { order: 4; }
-  nav { order: 2; width: 100%; }
+  header > select { order: 4; flex: 0 1 auto; }
+  /* Every page reachable at once, with none hidden off the side. */
+  nav { order: 2; width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
+  nav a { text-align: center; }
+  /* A reviewed unit fits in three short lines. */
+  .review table.stack tr:not(:first-child) { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem 0.6rem; }
+  .review table.stack td { flex-direction: column; align-items: stretch; text-align: left; gap: 0.1rem; }
+  .review table.stack td input, .review table.stack td select { width: 100% !important; }
+  .review table.stack td:first-child { grid-column: 1 / -1; }
+  .review table.stack td:last-child { align-items: flex-end; justify-content: flex-end; }
+  .review table.stack td:last-child::before { content: none; }
   main { padding: 0.6rem; }
   .panel { padding: 0.75rem; }
   th, td { padding: 0.4rem 0.3rem; }

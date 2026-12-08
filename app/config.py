@@ -15,6 +15,8 @@ class Config:
         self.items: dict = data["items"]
         self.other_names: list = data.get("other_names", [])
         self.network_labels: list = data.get("network_labels", [])
+        self.gateways: dict = data.get("gateways", {})
+        self.report_within_seconds: int = data.get("report_within_seconds", 60)
         self._walk = {}
         for a, b, minutes in data["walk_minutes"]:
             self._walk[a, b] = self._walk[b, a] = minutes

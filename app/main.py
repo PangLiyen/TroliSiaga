@@ -16,12 +16,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
 from . import (checks, db, find, forecast, matching, replenish, status, stock, trace,
-               transfers, vision)
+               tracking, transfers, vision)
 from .config import ROOT, Config, get_config
 from .seed import seed
 
 STATIC = ROOT / "app" / "static"
-PAGES = ("scan", "dashboard", "pharmacy", "find", "metrics")
+PAGES = ("scan", "dashboard", "pharmacy", "runner", "find", "metrics")
 MAX_PHOTO_BYTES = 15 * 1024 * 1024
 READING_RESULTS = ROOT / "docs" / "reading-results.json"  # scripts/evaluate.py
 
@@ -57,11 +57,11 @@ def save_metric(conn, kind: str, value: float, network: str) -> None:
 
 
 def alert_marks() -> tuple:
-    """Changes when there is a new request, a dispatch, or a newly stalled transfer."""
+    """Changes on a new request, pick or dispatch, or a newly stalled transfer."""
     conn = db.connect(database_path())
     try:
         newest = conn.execute("SELECT COALESCE(MAX(id), 0) FROM events"
-                              " WHERE type IN ('planned_transfer','dispatched')").fetchone()[0]
+                              " WHERE type IN ('planned_transfer','picked','dispatched')").fetchone()[0]
         stalled = frozenset(t["id"] for t in
                             transfers.listing(conn, get_config(), db.utcnow()) if t["stalled"])
         return newest, stalled
@@ -149,6 +149,9 @@ async def announce_changes(request: Request, call_next):
     if request.method == "POST" and response.status_code < 300:
         if request.url.path == "/api/metrics":
             await hub.send({"metrics": True})  # only the Metrics page redraws
+        elif request.url.path == "/api/gateway/reports":
+            if request.state.moved:  # reports arrive constantly: redraw only on movement
+                await hub.send({"tracking": True})
         else:
             await hub.announce()
     return response
@@ -256,6 +259,8 @@ def state(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
             "events": events,
             "items": cfg.items, "batches": batches,
             "transfers": transfers.listing(conn, cfg, now),
+            "tracking": tracking.summary(conn, cfg, now),
+            "usage_by_hour": tracking.usage_by_hour(conn, cfg, now),
             "trolleys": {w: status.trolley_status(conn, cfg, w, now)
                          for w in forecast.wards(cfg)},
             "pharmacy_cover": forecast.pharmacy_cover(conn, cfg, now),
@@ -280,6 +285,22 @@ class Timing(BaseModel):
     kind: Literal["ping_ms", "photo_round_trip_ms", "photo_network_ms", "photo_bytes"]
     value: float = Field(ge=0, le=100_000_000)
     network: str
+
+
+class GatewayReport(BaseModel):
+    gateway: str
+    assets: list[str] = Field(min_length=1, max_length=100)
+    simulated: bool = False
+
+
+@app.post("/api/gateway/reports")
+def gateway_report(body: GatewayReport, request: Request, conn=Depends(get_conn),
+                   cfg: Config = Depends(get_config)):
+    """For indoor gateways. Records positions only; stock is never touched."""
+    with db.transaction(conn):
+        request.state.moved = tracking.report(conn, cfg, body.gateway, body.assets,
+                                              body.simulated, db.utcnow())
+    return {"ok": True}
 
 
 @app.get("/api/ping")

@@ -13,6 +13,7 @@ HISTORY_DAYS = 30
 def seed(conn, cfg: Config, now: datetime | None = None) -> None:
     now = now or db.utcnow()
     rng = random.Random(2026)  # the same scene on every reset
+    hour = random.Random(7)  # separate, so adding hours left the scene as it was
 
     def expiry(days: int) -> str:
         return (stock.local_date(now) + timedelta(days=days)).isoformat()
@@ -27,7 +28,8 @@ def seed(conn, cfg: Config, now: datetime | None = None) -> None:
                 for location, rate in item["prior_use"].items():
                     for day in range(1, HISTORY_DAYS + 1):
                         if rng.random() < rate:
-                            past.append((now - timedelta(days=day), key, location))
+                            past.append((now - timedelta(days=day) + timedelta(hours=hour.randrange(24)),
+                                         key, location))
             for ts, key, location in sorted(past):
                 stock.log_event(conn, now=ts, type="used", item=key, qty=1, source=location,
                                 who="seed", simulated=True)

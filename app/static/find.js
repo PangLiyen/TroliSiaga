@@ -19,10 +19,10 @@ async function render() {
     return el("section", {},
       position === 1 ? el("p", { class: "notice" }, "Different items with similar names:") : null,
       el("h2", {}, g.name + " " + g.strength, g.exact ? null : tag("check the name", "amber")),
-      table(["Where", "Units", "Expiry", "Last verified", "Walk", "Notes"], g.results.map((r, i) => [
+      table(["Where", "Lot", "Units", "Expiry", "Last verified", "Walk", "Notes"], g.results.map((r, i) => [
         el("span", {}, name(r.location) + (r.drawer ? (r.drawer === "shelf" ? ", shelf" : ", drawer " + r.drawer) : ""),
           i === best ? tag("go here", "green") : null, sim(r.simulated)),
-        r.qty, r.expiry || "not read",
+        r.lot || "not read", r.qty, r.expiry || "not read",
         el("span", {}, when(r.last_verified) + " (" + age(r.age_hours) + ")", r.stale ? tag("stale", "amber") : null),
         r.walk_minutes == null ? "-" : r.walk_minutes + " min",
         el("span", {}, r.expired ? tag("expired: do not use", "red") : null, r.verified ? null : tag("unverified", "amber"),
@@ -59,7 +59,9 @@ async function toggleTrace(item, lot) {
   const ask = "/api/trace?item=" + encodeURIComponent(item) + "&lot=" + encodeURIComponent(lot);
   try { openTrace.data = await api(ask); } catch (error) { openTrace.error = error.message; }
   openTrace.busy = false;
-  if (openTrace.key === key) await render();  // a slower answer must not redraw a closed panel
+  if (openTrace.key !== key) return;  // a slower answer must not redraw a closed panel
+  await render();
+  document.querySelector(".panel.trace")?.scrollIntoView({ behavior: "smooth" });  // it opens below the results
 }
 
 function eventRow(e, name) {

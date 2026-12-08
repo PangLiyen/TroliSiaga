@@ -5,7 +5,7 @@ Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-s
 
 ## Status: Tue 8 Dec, evening
 
-- **Done:** milestones 1-4. 139 tests pass. The five known bugs are fixed and pushed.
+- **Done:** milestones 1-4. 154 tests pass. The five known bugs are fixed and pushed.
 - **Added:** lot tracing on the Find page (`GET /api/trace`), merged and deployed. It goes beyond the
   spec (§0 says build only what is listed). The panel has not been checked in a browser here.
 - **Hosted:** https://trolisiaga.vercel.app. A push does not update it: run `npx vercel --prod`. It can run several
@@ -14,6 +14,9 @@ Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-s
 - **Part done:** milestone 5 (labels and accuracy script ready; two iPhone photos of a screen tried,
   the full-page one read 15 of 15; no photos of printed labels, nothing recorded).
 - **Part done:** milestone 6 (hosted; no timings saved).
+- **Added (spec §14):** simulated gateway reports, use by hour, a Runner page, clearer phone layout,
+  `make` shortcuts and a browser check (`make e2e`, passed in headless Chrome on a Mac).
+  Not yet deployed, and not tried on a real phone.
 - **Not tested:** the live camera, a photo and **Used 1** on a real phone against the hosted app.
 - **Live timings:** the scan page times a small request (`GET /api/ping`) every 3 s and records it
   under the picked network. Change the picked network when you switch.

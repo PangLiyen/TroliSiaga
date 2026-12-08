@@ -67,6 +67,15 @@ CREATE TABLE IF NOT EXISTS checks (
     simulated INTEGER NOT NULL DEFAULT 0
 );
 
+-- Latest gateway report per tag. Positions only: never stock.
+CREATE TABLE IF NOT EXISTS sightings (
+    asset TEXT PRIMARY KEY,        -- trolley:<location> or transfer:<id>
+    gateway TEXT NOT NULL,
+    since TEXT NOT NULL,           -- first report from this gateway
+    seen_at TEXT NOT NULL,
+    simulated INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS metrics (
     id INTEGER PRIMARY KEY,
     ts TEXT NOT NULL,
@@ -76,7 +85,7 @@ CREATE TABLE IF NOT EXISTS metrics (
 );
 """
 
-TABLES = ("batches", "events", "transfers", "checks", "metrics")
+TABLES = ("batches", "events", "transfers", "checks", "sightings", "metrics")
 
 
 def utcnow() -> datetime:

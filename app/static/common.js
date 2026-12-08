@@ -21,6 +21,12 @@ const age = (hours) => hours == null ? "never verified"
   : hours < 1 ? Math.round(hours * 60) + " min old" : Math.round(hours) + " h old";
 
 const panel = (title, ...children) => el("section", { class: "panel" }, el("h2", {}, title), ...children);
+// A section that can be folded away. It stays as the reader left it when the page redraws.
+const fold = (id, title, ...children) => {
+  const before = document.getElementById(id);
+  return el("details", { class: "panel", id, open: before ? before.open : false },
+    el("summary", {}, title), ...children);
+};
 const KINDS = {
   ping_ms: "Small request to the server and back",
   photo_round_trip_ms: "Photo: sent to result shown (includes reading)",
@@ -127,7 +133,7 @@ for (const link of document.querySelectorAll("nav a")) {
 
 // Reload on any change, and every 15 s so ages and stalled flags move on.
 // Pages that alert people (alerts = true) report back once the alert is on screen.
-function live(refresh, alerts, onTiming) {
+function live(refresh, alerts, onTiming, onTracking) {
   const connect = () => {
     const socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
     socket.onmessage = async (event) => {
@@ -136,8 +142,14 @@ function live(refresh, alerts, onTiming) {
         if (onTiming) await onTiming();
         return;
       }
+      if (message.tracking) { // something moved between gateways
+        if (onTracking) await onTracking();
+        return;
+      }
       await refresh();
       if (alerts && message.alert && !document.hidden) {
+        // Browsers only allow vibration after the first tap on the page.
+        if (location.pathname === "/runner" && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(200);
         show("Transfer alert: the list below has changed.");
         if (network()) socket.send(JSON.stringify({ ack: message.id, network: network() }));
       }

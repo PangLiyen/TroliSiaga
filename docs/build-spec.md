@@ -184,6 +184,15 @@ Seed data (other wards, past usage) is labelled **"simulated"** wherever it appe
 6. Pharmacy sends; the item shows in transit; a delayed one shows as stalled.
 7. Destination photo confirms arrival; nurse signs off; trolley turns green.
 
+## 14. Added on 8 December, at the owner's request
+
+These go beyond sections 0-13 and change none of their safety rules.
+
+- **Gateway reports:** `POST /api/gateway/reports` takes `{gateway, assets}` for trolleys and deliveries. Positions only: no stock change, no verification, no arrival. Gateways are listed in `config.yaml`; there is no hardware, and `scripts/simulate_gateways.py` marks its reports simulated.
+- **Use by hour:** `used` events grouped by local hour, per ward.
+- **Runner page (`/runner`):** picked and in-transit transfers, most urgent first. A pick now raises an alert.
+- **Lot tracing:** `GET /api/trace`, read-only.
+
 ## Summary
 
 **Tracks:** emergency-trolley medicines, by batch, across a pharmacy and three wards.

@@ -143,6 +143,7 @@ def listing(conn, cfg: Config, now: datetime) -> list[dict]:
     for row in conn.execute("SELECT * FROM transfers ORDER BY id").fetchall():
         transfer = _as_dict(row)
         transfer["stalled"] = False
+        transfer["walk_minutes"] = cfg.walk_minutes(transfer["source"], transfer["destination"])
         if transfer["status"] == "in_transit":
             sent = datetime.fromisoformat(transfer["dispatched_at"])
             minutes = (now - sent).total_seconds() / 60 * cfg.demo_speed

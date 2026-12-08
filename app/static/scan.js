@@ -110,7 +110,7 @@ async function upload(file) {
     drawReview();
     busy = false;
     drawTimings();
-    timingBox.scrollIntoView({ behavior: "smooth" });
+    scanBox.scrollIntoView({ behavior: "smooth" });
   } finally {
     clearInterval(clock);
     busy = false;
@@ -327,7 +327,7 @@ content.replaceChildren(
     el("div", { class: "actions" }, openButton, captureButton, closeButton,
       el("label", { class: "button" }, "Photo from camera app or file", photoInput),
       el("button", { onclick: () => act(byHand) }, "Enter by hand"))),
-  timingBox, scanBox, trolleyBox);
+  scanBox, trolleyBox, timingBox);
 // Never leave the camera running on a page nobody is looking at.
 document.addEventListener("visibilitychange", () => { if (document.hidden) closeCamera(); });
 window.addEventListener("pagehide", closeCamera);

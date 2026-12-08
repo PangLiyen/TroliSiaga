@@ -1,4 +1,45 @@
 "use strict";
+const seconds = (n) => (n < 90 ? n + " s" : Math.round(n / 60) + " min");
+
+function trackingPanel(t) {
+  const heard = t.assets.some((a) => a.zone);
+  return panel("Where trolleys and deliveries are",
+    el("p", {}, el("strong", {}, t.reporting + " of " + t.expected), " reported in the last " + t.within_seconds + " s. ",
+      el("span", { class: "muted" }, "Position only: it does not verify what is inside.")),
+    heard ? table(["Tag", "Last heard in", "Heard", "In that zone", ""], t.assets.map((a) => [a.label, a.zone || "not heard",
+      a.seconds_ago == null ? "never" : seconds(a.seconds_ago) + " ago",
+      a.in_zone_seconds == null ? "-" : seconds(a.in_zone_seconds),
+      el("span", {}, a.reporting ? tag("reporting", "green") : tag("silent", "amber"), sim(a.simulated))]))
+      : el("p", { class: "muted" }, "No gateway reports yet. This prototype has no gateway hardware: run the simulator."));
+}
+
+// Units used by hour of day: one small column chart per ward on a shared scale.
+function hourPanel(s, name) {
+  const wards = Object.entries(s.usage_by_hour);
+  const top = Math.max(1, ...wards.flatMap(([, w]) => w.hours));
+  const clock = (h) => String(h).padStart(2, "0") + ":00";
+  const chart = ([key, w]) => {
+    const total = w.hours.reduce((a, b) => a + b, 0);
+    const peak = w.hours.indexOf(Math.max(...w.hours));
+    return el("figure", { class: "hours" },
+      el("figcaption", {}, el("strong", {}, name(key)), el("span", { class: "muted" },
+        total ? total + " units · most at " + clock(peak) : "no use recorded")),
+      el("div", { class: "bars", role: "img", "aria-label": name(key) + ": units used by hour of day. " + total + " in all." },
+        w.hours.map((n, h) => el("span", { title: clock(h) + ": " + n + " unit(s)" },
+          el("i", { style: "height:" + (n / top * 100) + "%" })))),
+      el("div", { class: "axis muted" }, ["00", "06", "12", "18", "23"].map((h) => el("span", {}, h))));
+  };
+  const simulated = wards.reduce((n, [, w]) => n + w.simulated, 0);
+  return panel("Use by hour of day, last " + s.usage_window_days + " days",
+    el("p", { class: "muted" }, "Malaysia time. Tallest column = " + top + " unit(s) on every chart. ",
+      simulated ? [sim(true), " " + simulated + " of these units are seeded history."] : null),
+    el("div", { class: "cards" }, wards.map(chart)),
+    el("details", { id: "hour-table", open: document.getElementById("hour-table")?.open },
+      el("summary", {}, "Show as a table"),
+      table(["Hour", ...wards.map(([k]) => name(k))],
+        Array.from({ length: 24 }, (_, h) => [clock(h), ...wards.map(([, w]) => w.hours[h])]), "", true)));
+}
+
 async function render() {
   const s = await loadState();
   const name = (k) => (k && s.locations[k] ? s.locations[k].name : k || "");
@@ -25,8 +66,9 @@ async function render() {
       el("span", {}, f.basis, f.includes_simulated ? tag("includes simulated", "sim") : null)];
   }));
 
+  const lastZone = (t) => s.tracking.assets.find((a) => a.asset === "transfer:" + t.id)?.zone || "not heard";
   const stalled = s.transfers.filter((t) => t.stalled).map((t) => [name(t.source), name(t.destination),
-    when(t.dispatched_at), el("span", {}, t.lines.map((l) => l.qty + " × " + item(l.item)).join(", "), " ", sim(t.simulated))]);
+    when(t.dispatched_at), lastZone(t), el("span", {}, t.lines.map((l) => l.qty + " × " + item(l.item)).join(", "), " ", sim(t.simulated))]);
 
   const moves = s.expiry_moves.map((m) => [item(m.item) + " lot " + m.lot, m.qty, m.expiry, name(m.from) + " → " + name(m.to),
     percent(m.chance_used_here) + " → " + percent(m.chance_used_there),
@@ -46,29 +88,31 @@ async function render() {
   const typing = document.activeElement && document.activeElement.id === "who";
   if (typing) return;
   const trolleys = Object.values(s.trolleys);
-  const stat = (title, n, colour) => el("div", { class: "stat edge-" + (n ? colour : "green") },
+  const stat = (title, n, colour, target) => el("a", { class: "stat edge-" + (n ? colour : "green"), href: "#" + target },
     el("span", { class: "muted" }, title), el("strong", {}, String(n)));
+  const section = (id, node) => { node.id = id; return node; };
   content.replaceChildren(
     el("div", { class: "stats" },
-      stat("Trolleys not ready", trolleys.filter((t) => t.state !== "ready").length, "amber"),
-      stat("Shortage alerts", alerts.length, "amber"),
-      stat("Stalled transfers", stalled.length, "red"),
-      stat("No safe source", s.escalations.length, "red")),
-    el("div", { class: "cards" }, cards),
-    nameField(),
-    panel("Shortage risk (statistical forecast, next 24 h)",
-      table(["Location", "Item", "Stock", "Use rate", "Chance short", "Rate is"], alerts, "No shortage alerts.")),
-    panel("No safe source: escalate",
-      table(["Location", "Item", "Units"], s.escalations.map((e) => [name(e.location), item(e.item), e.qty]), "None.")),
-    panel("Stalled transfers", table(["From", "To", "Sent", "Items"], stalled, "None.")),
-    panel("Move before expiry (suggestions)",
+      stat("Trolleys not ready", trolleys.filter((t) => t.state !== "ready").length, "amber", "places"),
+      stat("Shortage alerts", alerts.length, "amber", "shortage"),
+      stat("Stalled transfers", stalled.length, "red", "stalled"),
+      stat("No safe source", s.escalations.length, "red", "escalate")),
+    section("places", el("div", { class: "cards" }, cards)),
+    section("shortage", panel("Shortage risk (statistical forecast, next 24 h)",
+      table(["Location", "Item", "Stock", "Use rate", "Chance short", "Rate is"], alerts, "No shortage alerts."))),
+    section("escalate", panel("No safe source: escalate",
+      table(["Location", "Item", "Units"], s.escalations.map((e) => [name(e.location), item(e.item), e.qty]), "None."))),
+    section("stalled", panel("Stalled transfers", table(["From", "To", "Sent", "Last heard in", "Items"], stalled, "None."))),
+    trackingPanel(s.tracking),
+    hourPanel(s, name),
+    panel("Move before expiry (suggestions)", moves.length ? nameField() : null,
       table(["Batch", "Units", "Expires", "Move", "Chance used", ""], moves, "No suggestions.")),
-    panel("Pharmacy cover", table(["Item", "Usable", "Days of cover"], s.pharmacy_cover.map((c) => [item(c.item), c.usable,
+    fold("cover", "Pharmacy cover" + (s.pharmacy_cover.some((c) => c.warn) ? " (low stock)" : ""), table(["Item", "Usable", "Days of cover"], s.pharmacy_cover.map((c) => [item(c.item), c.usable,
       el("span", {}, c.days_of_cover == null ? "no use rate" : c.days_of_cover.toFixed(1), c.warn ? tag("below 7 days", "red") : null)]))),
-    panel("Units used in the last " + s.usage_window_days + " days",
+    fold("used", "Units used in the last " + s.usage_window_days + " days, by item",
       el("p", { class: "muted" }, sim(true), " Includes seeded history. Transfers and corrections are not counted."),
       table(["Item", ...Object.keys(s.trolleys).map(name)], usage)),
-    panel("Recent movement", table(["When", "What", "Item", "Qty", "From → to", "Who"], s.events.map((e) => [when(e.ts),
+    fold("movement", "Recent movement", table(["When", "What", "Item", "Qty", "From → to", "Who"], s.events.map((e) => [when(e.ts),
       el("span", {}, e.type.replace("_", " "), e.reason ? " (" + e.reason + ")" : "", sim(e.simulated)),
       item(e.item) + (e.lot ? " " + e.lot : ""), e.qty, name(e.from) + (e.to ? " → " + name(e.to) : ""), e.who]), "Nothing yet.", true)),
     el("p", {}, el("button", { onclick: () => {
@@ -77,4 +121,5 @@ async function render() {
     } }, "Reset demo")));
 }
 act(render);
-live(() => render().catch((e) => show(e.message, true)), true);
+const redraw = () => render().catch((e) => show(e.message, true));
+live(redraw, true, null, redraw);

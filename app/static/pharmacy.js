@@ -9,7 +9,7 @@ async function render() {
     await render();
   }) }, label);
 
-  const cards = [...s.transfers].sort((a, b) => order[a.status] - order[b.status] || b.id - a.id).map((t) =>
+  const card = (t) =>
     el("div", { class: "card edge-" + (t.stalled ? "red" : t.status === "arrived" ? "green" : "plain") },
       el("strong", {}, "#" + t.id + " " + name(t.source) + " → " + name(t.destination)), " ", sim(t.simulated),
       el("div", {}, tag(t.status.replace("_", " "), t.status === "arrived" ? "green" : ""),
@@ -20,10 +20,14 @@ async function render() {
       el("div", {}, "Requested " + when(t.requested_at) + (t.dispatched_at ? ", sent " + when(t.dispatched_at) : "")),
       t.status === "requested" ? step(t, "picked", "Approve and pick") : null,
       t.status === "picked" ? step(t, "in_transit", "Send") : null,
-      t.status === "in_transit" ? el("div", {}, "Arrival is confirmed by a photo at " + name(t.destination) + ".") : null));
+      t.status === "in_transit" ? el("div", {}, "Arrival is confirmed by a photo at " + name(t.destination) + ".") : null);
 
+  const sorted = [...s.transfers].sort((a, b) => order[a.status] - order[b.status] || b.id - a.id);
+  const open = sorted.filter((t) => t.status !== "arrived");
+  const done = sorted.filter((t) => t.status === "arrived");
   document.getElementById("content").replaceChildren(nameField(),
-    cards.length ? el("div", { class: "cards" }, cards) : el("p", {}, "No transfers."));
+    open.length ? el("div", { class: "cards" }, open.map(card)) : el("p", {}, "No open transfers."),
+    done.length ? fold("arrived", "Arrived (" + done.length + ")", el("div", { class: "cards" }, done.map(card))) : "");
 }
 act(render);
 live(() => render().catch((e) => show(e.message, true)), true);

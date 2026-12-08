@@ -46,6 +46,17 @@ locations:
     kind: transit
     drawers: {}
 
+# Indoor gateways that report which tags are in range. SIMULATED: there is no hardware.
+# location: the department a gateway covers; corridors cover none.
+report_within_seconds: 60
+gateways:
+  GW-PHARM:  { name: Pharmacy, location: PHARM }
+  GW-CORR-A: { name: Corridor A }
+  GW-CORR-B: { name: Corridor B }
+  GW-ED:     { name: Emergency Department, location: ED }
+  GW-5A:     { name: Ward 5A, location: WARD5A }
+  GW-ICU:    { name: Intensive Care Unit, location: ICU }
+
 # One entry per pair; the same both ways.
 walk_minutes:
   - [PHARM, ED, 4]

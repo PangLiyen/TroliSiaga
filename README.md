@@ -54,7 +54,9 @@ flowchart LR
     pharmacy[Pharmacy]
     dashboard[Dashboard]
     find[Find]
+    runner[Runner]
   end
+  gateways[Indoor gateways: simulated]
   subgraph Server[One FastAPI server]
     reading[OCR and marker detection]
     matching[Strict label matching]
@@ -69,6 +71,8 @@ flowchart LR
   rules -- live updates --> dashboard
   rules -- requests and alerts --> pharmacy
   find -- search --> rules
+  rules -- delivery tasks --> runner
+  gateways -- positions only --> rules
 ```
 
 1. **Photograph:** a nurse photographs a drawer. A printed marker identifies which one.
@@ -76,9 +80,11 @@ flowchart LR
 3. **Review:** the nurse corrects the result. Nothing changes until it is confirmed.
 4. **Assess:** each item is marked expired, short, at risk, unverified, expiring or OK.
 5. **Request:** a shortage creates a request to the pharmacy, or to a ward that can safely spare stock. With no safe source, it is escalated.
-6. **Move:** a person picks and sends it, earliest acceptable expiry first. A transfer that takes too long is flagged as stalled.
+6. **Move:** the pharmacy picks it, earliest acceptable expiry first. A runner's phone shows what to collect, from where and where to take it. A transfer that takes too long is flagged as stalled.
 7. **Arrive:** only a photo at the destination, matching item and lot, confirms arrival.
 8. **Sign off:** a named nurse signs off. Any use, scan or removal cancels it.
+
+Gateway reports show where each trolley and delivery was last heard. They never change stock or confirm an arrival. The dashboard also shows use by hour of day.
 
 At any point, **Trace this lot** on the Find page shows one batch's logged history (received, moved, used, removed as expired) and where it is recorded now. It only reads the log and changes nothing.
 
@@ -111,7 +117,7 @@ sequenceDiagram
 | **Poisson forecast** | Shortage and expiry risk from the usage log. A statistical method, not a trained model |
 | **FastAPI and WebSockets** | The API, the pages and live updates |
 | **SQLite** | Batches, transfers, checks, timings and an append-only event log |
-| **Plain HTML and JavaScript** | Five pages, with no native app to install |
+| **Plain HTML and JavaScript** | Six pages, with no native app to install |
 
 Name matching, date parsing, status and routing are ordinary code, not AI.
 
@@ -136,6 +142,7 @@ Good ward Wi-Fi could also do this. The case for 5G is one connection that does 
 | [`/dashboard`](https://trolisiaga.vercel.app/dashboard) | Building view, shortage risk, stalled transfers, expiry moves |
 | [`/scan`](https://trolisiaga.vercel.app/scan) | Photograph a drawer, review, record use, sign off |
 | [`/pharmacy`](https://trolisiaga.vercel.app/pharmacy) | Transfer queue |
+| [`/runner`](https://trolisiaga.vercel.app/runner) | Delivery tasks for whoever carries them |
 | [`/find`](https://trolisiaga.vercel.app/find) | Nearest usable stock, and the history of one lot |
 | [`/metrics`](https://trolisiaga.vercel.app/metrics) | Measured timings and reading accuracy |
 
@@ -153,6 +160,8 @@ Other hosting options are in [docs/DEPLOY.md](docs/DEPLOY.md).
 | Stock by batch, movement log, transfers | **Works** |
 | Forecast, status, replenishment, expiry moves | **Works** |
 | Lot tracing | **Works**. No recall or quarantine action |
+| Runner tasks and use by hour | **Works** |
+| Gateway reporting | **Simulated**: the intake works, there is no gateway hardware |
 | Label reading and drawer markers | **Works** on generated sheets |
 | Scan, dashboard, pharmacy and find pages | **Works** |
 | Hosted with HTTPS | **Live**, with the limits above |
@@ -165,9 +174,9 @@ Other hosting options are in [docs/DEPLOY.md](docs/DEPLOY.md).
 | Path | Purpose |
 | --- | --- |
 | `app/` | Server: stock, transfers, forecast, replenishment, label reading |
-| `app/static/` | The five pages |
+| `app/static/` | The six pages |
 | `config.yaml` | Items, locations, walking times and thresholds |
-| `scripts/` | Printable prop labels and the reading accuracy check |
+| `scripts/` | Prop labels, demo samples, gateway simulator, reading accuracy and browser checks |
 | `tests/` | Automated tests |
 | `docs/` | Specification, checklist and hosting guide |
 | `Dockerfile`, `fly.toml`, `render.yaml`, `vercel.json` | Deployment |
@@ -177,12 +186,14 @@ Other hosting options are in [docs/DEPLOY.md](docs/DEPLOY.md).
 You need **Python 3.12** and [**uv**](https://docs.astral.sh/uv/).
 
 ```sh
-uv sync
-uv run uvicorn app.main:app --reload              # http://127.0.0.1:8000
-curl -X POST http://127.0.0.1:8000/api/demo/reset # seed the simulated starting scene
+make setup
+make dev      # http://127.0.0.1:8000
+make reset    # in a second terminal: seed the simulated starting scene
 ```
 
-API docs are at `/docs`.
+`make` lists every command. Without `make`, each is a one-line `uv` or `curl` command in the [Makefile](Makefile). API docs are at `/docs`.
+
+Try the demo without a printer: `make samples`, then upload the three images from `data/demo/` on **Scan** in order, picking and sending the request on **Pharmacy** or **Runner** before the third. Run `make simulate` to see trolleys and deliveries move.
 
 Try a scan with prop labels:
 
@@ -194,7 +205,8 @@ To use a phone against your own computer, run with `--host 0.0.0.0` on a trusted
 ## Testing
 
 ```sh
-uv run pytest
+make test     # automated tests, also run by GitHub on every push to main
+make e2e      # the whole journey in headless Chrome, with screenshots in data/e2e/
 ```
 
 Measure reading accuracy on real photos:
@@ -217,6 +229,8 @@ AirDropped iPhone photos are HEIC; convert with `sips -s format jpeg IN.heic --o
 - **Transfers:** a request cannot be cancelled. If the pharmacy could not fill one and stock returns, check for a duplicate before picking.
 - **Recording use:** tapping **Used 1** after photographing a drawer where the unit was already gone takes it off twice. Rescan to correct it.
 - **Data:** the database is temporary on the hosted server. Photos are never stored.
+- **Positions:** gateway reports are simulated, and the intake accepts them without a key. A real gateway would need one. A position says where a tag was heard, not what is inside.
+- **Use by hour:** the seeded history is made up, so its pattern means nothing.
 - **Not covered:** RFID and integration with hospital systems.
 
 ## Roadmap
