@@ -1,57 +1,230 @@
-# TroliSiaga
+<div align="center">
+  <h1>TroliSiaga</h1>
+  <p><strong>Every emergency trolley ready, and proof of when it was last checked</strong></p>
+  <p>
+    <img src="https://img.shields.io/badge/Event-AI_NXT_2026_Track_03-6741D9?style=flat-square" alt="Event: AI NXT 2026, Track 03" />
+    <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square" alt="Python 3.12" />
+    <img src="https://img.shields.io/badge/Server-FastAPI-009688?style=flat-square" alt="Server: FastAPI" />
+    <img src="https://img.shields.io/badge/Label_reading-RapidOCR-111111?style=flat-square" alt="Label reading: RapidOCR" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License: MIT" /></a>
+  </p>
+  <p>Staff photograph a trolley drawer. TroliSiaga reads the labels, tracks each batch across the building, and warns before stock runs short.</p>
+  <p>
+    <a href="#architecture--workflow">Architecture</a> &middot;
+    <a href="#live-deployment">Live deployment</a> &middot;
+    <a href="#quick-start">Run it</a> &middot;
+    <a href="docs/build-spec.md">Specification</a>
+  </p>
+  <p><sub>Prototype using prop labels. Not a clinical system. No real drugs, no patient data. Seeded demo data is labelled "simulated".</sub></p>
+</div>
 
-Track emergency-trolley medicines across a hospital building, so every trolley is ready.
-AI NXT 2026, Track 03.
+---
 
-**Prototype using prop labels. Not a clinical system.** No real drugs, no patient data.
-Items and rates in `config.yaml` are illustrative defaults, not a clinical checklist or validated facts.
+## Overview
 
-## Run
+An emergency trolley is only useful if what should be in it is there and in date. Teams also need to know where spare stock is, what moved, and what will run out.
+
+TroliSiaga tracks emergency-trolley medicines by batch (item, lot, expiry) across one hospital building: a pharmacy and three wards. It holds to one rule:
+
+```text
+What was not read or scanned is "not verified". It is never assumed present, and never called lost.
+```
+
+The app assists staff. It never declares a trolley ready by itself: a named nurse signs off.
+
+It warns before a trolley drops below its required level. For example, adrenaline in the Emergency Department, with 5 required, an assumed use of 1 unit a day and resupply within 24 hours:
+
+| Units in the trolley | Chance of dropping below 5 | Alert (30% or higher) |
+| ---: | ---: | :---: |
+| 7 | 8% | No |
+| 6 | 26% | No |
+| 5 | 63% | **Yes** |
+| 4 | already below | **Yes** |
+
+These come from the forecast formula and an assumed rate in `config.yaml`, not from hospital data.
+
+---
+
+## Architecture & workflow
+
+```mermaid
+flowchart LR
+  subgraph Phones_and_screens[Phones and screens]
+    scan[Scan]
+    pharmacy[Pharmacy]
+    dashboard[Dashboard]
+    find[Find]
+  end
+  subgraph Server[One FastAPI server]
+    reading[OCR and marker detection]
+    matching[Strict label matching]
+    rules[Stock, status and transfers]
+    forecast[Shortage and expiry forecast]
+  end
+  db[(SQLite: batches and event log)]
+  scan -- drawer photo --> reading --> matching --> rules
+  pharmacy -- pick and send --> rules
+  rules <--> db
+  forecast --> rules
+  rules -- live updates --> dashboard
+  rules -- requests and alerts --> pharmacy
+  find -- search --> rules
+```
+
+1. **Photograph:** a nurse photographs a drawer. A printed marker identifies which one.
+2. **Read:** OCR on the server reads name, strength, lot and expiry. The photo is discarded.
+3. **Review:** the nurse corrects the result. Nothing changes until it is confirmed.
+4. **Assess:** each item is marked expired, short, at risk, unverified, expiring or OK.
+5. **Request:** a shortage creates a request to the pharmacy, or to a ward that can safely spare stock. With no safe source, it is escalated.
+6. **Move:** a person picks and sends it, earliest acceptable expiry first. A transfer that takes too long is flagged as stalled.
+7. **Arrive:** only a photo at the destination, matching item and lot, confirms arrival.
+8. **Sign off:** a named nurse signs off. Any use, scan or removal cancels it.
+
+### Sequence diagram
+
+```mermaid
+sequenceDiagram
+  actor Nurse
+  participant App as TroliSiaga
+  actor Pharmacy
+  Nurse->>App: Photo of a drawer
+  App-->>Nurse: What was read, and what was not
+  Nurse->>App: Confirm
+  App->>Pharmacy: Transfer request for what is short
+  Pharmacy->>App: Pick, then send
+  App-->>Nurse: Shown as in transit
+  Nurse->>App: Photo at the destination
+  App->>App: Match item and lot, mark arrived
+  Nurse->>App: Sign off as ready
+```
+
+---
+
+## Core stack
+
+| Part | What TroliSiaga uses it for |
+| --- | --- |
+| **RapidOCR** | Deep-learning label reading, on the server, with no API key |
+| **OpenCV ArUco** | The printed marker that identifies each drawer |
+| **Poisson forecast** | Shortage and expiry risk from the usage log. A statistical method, not a trained model |
+| **FastAPI and WebSockets** | The API, the pages and live updates |
+| **SQLite** | Batches, transfers, checks, timings and an append-only event log |
+| **Plain HTML and JavaScript** | Five pages, with no native app to install |
+
+Name matching, date parsing, status and routing are ordinary code, not AI.
+
+### Role of 5G
+
+| Use | What is measured |
+| --- | --- |
+| Drawer photos uploaded from any ward | Round-trip time and photo size |
+| Requests and stalled alerts reaching staff on the move | Alert delivery time |
+| One live view of stock across the building | Age of information per location |
+
+Good ward Wi-Fi could also do this. The case for 5G is one connection that does not depend on each area's Wi-Fi or on new cabling. A web page cannot detect 5G, so the tester picks the network.
+
+---
+
+## Live deployment
+
+**<https://trolisiaga.vercel.app>** (Vercel container runtime, Singapore)
+
+| Page | Used for |
+| --- | --- |
+| [`/dashboard`](https://trolisiaga.vercel.app/dashboard) | Building view, shortage risk, stalled transfers, expiry moves |
+| [`/scan`](https://trolisiaga.vercel.app/scan) | Photograph a drawer, review, record use, sign off |
+| [`/pharmacy`](https://trolisiaga.vercel.app/pharmacy) | Transfer queue |
+| [`/find`](https://trolisiaga.vercel.app/find) | Nearest usable stock |
+| [`/metrics`](https://trolisiaga.vercel.app/metrics) | Measured timings and reading accuracy |
+
+> [!WARNING]
+> This hosting is not reliable for a shared demo. It can run several copies of the app, each with its own data, so changes and timings can disappear and two devices may disagree. There are no logins: anyone with the link can change or reset the data.
+
+Other hosting options are in [docs/DEPLOY.md](docs/DEPLOY.md).
+
+---
+
+## Status
+
+| Part | State |
+| --- | --- |
+| Stock by batch, movement log, transfers | **Works** |
+| Forecast, status, replenishment, expiry moves | **Works** |
+| Label reading and drawer markers | **Works** on generated sheets |
+| Scan, dashboard, pharmacy and find pages | **Works** |
+| Hosted with HTTPS | **Live**, with the limits above |
+| Reading accuracy on printed labels | Not yet measured |
+| Network timings on 5G, 4G and Wi-Fi | Not yet measured |
+| Live camera on a real phone | Pending test |
+
+## Repository structure
+
+| Path | Purpose |
+| --- | --- |
+| `app/` | Server: stock, transfers, forecast, replenishment, label reading |
+| `app/static/` | The five pages |
+| `config.yaml` | Items, locations, walking times and thresholds |
+| `scripts/` | Printable prop labels and the reading accuracy check |
+| `tests/` | Automated tests |
+| `docs/` | Specification, checklist and hosting guide |
+| `Dockerfile`, `fly.toml`, `render.yaml`, `vercel.json` | Deployment |
+
+## Quick start
+
+You need **Python 3.12** and [**uv**](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync
-uv run uvicorn app.main:app --reload
-curl -X POST http://127.0.0.1:8000/api/demo/reset   # seed the simulated starting scene
+uv run uvicorn app.main:app --reload              # http://127.0.0.1:8000
+curl -X POST http://127.0.0.1:8000/api/demo/reset # seed the simulated starting scene
 ```
 
-Then open http://127.0.0.1:8000. API docs are at `/docs`.
+API docs are at `/docs`.
 
-## Demo
+Try a scan with prop labels:
 
-1. `uv run python scripts/make_labels.py`, then print `data/prop-labels.pdf` (pages 1-2: ED drawers; page 3: spares).
-2. Reset the demo from the dashboard. Open **Scan** on a phone and photograph a whole drawer with its marker.
+1. `uv run python scripts/make_labels.py`, then print `data/prop-labels.pdf` (pages 1-2: Emergency Department drawers; page 3: spares).
+2. Reset the demo from the dashboard. Open **Scan** and photograph a whole drawer with its marker.
 
-A phone needs to reach the server: run with `--host 0.0.0.0` on a trusted network and open `http://<computer-ip>:8000`.
-There are no logins, so anyone who can reach the server can change or reset the data.
+To use a phone against your own computer, run with `--host 0.0.0.0` on a trusted network and open `http://<computer-ip>:8000`. The live camera needs HTTPS, so use **Photo from camera app or file** there.
 
-## Measure reading accuracy
-
-1. Print `data/prop-labels.pdf` once. Do not run `make_labels.py` again afterwards (the dates would change).
-2. Put trial photos in `data/photos/dev`, and photos you will not tune against in `data/photos/test`.
-   Start each file name with the page it shows: `page1-a.jpg`, `page2-dim.jpg`, `page3.jpg`.
-3. Try: `uv run python scripts/evaluate.py data/photos/dev --no-record`
-4. Measure: `uv run python scripts/evaluate.py` (records `docs/reading-results.json`, shown on **Metrics**).
-
-AirDropped iPhone photos are HEIC; convert with `sips -s format jpeg IN.heic --out page1-a.jpg`.
-The prop lot numbers mostly avoid 0 and 1, so real lot numbers may be misread more often.
-
-## Test
+## Testing
 
 ```sh
 uv run pytest
 ```
 
-## Progress
+Measure reading accuracy on real photos:
 
-Full specification: [docs/build-spec.md](docs/build-spec.md). Task list: [docs/CHECKLIST.md](docs/CHECKLIST.md).
+1. Print `data/prop-labels.pdf` once. Do not run `make_labels.py` again afterwards (the dates would change).
+2. Put trial photos in `data/photos/dev`, and photos you will not tune against in `data/photos/test`. Start each file name with the page it shows: `page1-a.jpg`, `page2-dim.jpg`.
+3. Try: `uv run python scripts/evaluate.py data/photos/dev --no-record`
+4. Measure: `uv run python scripts/evaluate.py` (records `docs/reading-results.json`, shown on **Metrics**).
 
-| # | Milestone | State |
-|---|---|---|
-| 1 | Batches, event log, transfers, seed data | Done |
-| 2 | Forecast, status, replenishment, redistribution | Done |
-| 3 | Matching, date parsing, OCR, location marker | Done on generated sheets; real photos not yet measured |
-| 4 | Scan, dashboard, pharmacy and find pages | Done; loop checked in desktop Chrome with generated images |
-| 5 | Printable prop labels | Labels and accuracy script ready; real phone photos not yet tried |
-| 6 | Hosted with HTTPS, metrics | Timing capture built; not deployed ([how](docs/DEPLOY.md)) |
+AirDropped iPhone photos are HEIC; convert with `sips -s format jpeg IN.heic --out page1-a.jpg`. The prop lot numbers mostly avoid 0 and 1, so real lot numbers may be misread more often.
 
-Reading accuracy and timings: **not yet measured**.
+## Trust assumptions and limits
+
+- **Not clinical:** items, quantities and use rates are illustrative, not a clinical checklist or validated facts.
+- **Reading:** OCR can miss or misread a label. A person reviews every result, and a doubtful name is left unread.
+- **Counting:** one label is one unit. Individual ampoules inside a box are not tracked.
+- **Unscanned items:** the app knows only what was scanned or recorded. Older than 12 hours is shown as stale.
+- **Identity:** there are no logins. Names on records and sign-offs are typed, not verified.
+- **Transfers:** a request cannot be cancelled. If the pharmacy could not fill one and stock returns, check for a duplicate before picking.
+- **Recording use:** tapping **Used 1** after photographing a drawer where the unit was already gone takes it off twice. Rescan to correct it.
+- **Data:** the database is temporary on the hosted server. Photos are never stored.
+- **Not covered:** RFID and integration with hospital systems.
+
+## Roadmap
+
+- **Edge computing:** read labels close to the ward.
+- **Network slicing:** reserve capacity for stock alerts.
+- **RedCap:** lower-cost 5G devices for trolleys and porters.
+
+None of these is built.
+
+## Documentation
+
+- [Build specification](docs/build-spec.md)
+- [Checklist: what is done and what is left](docs/CHECKLIST.md)
+- [Hosting and collecting timings](docs/DEPLOY.md)
