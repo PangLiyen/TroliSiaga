@@ -26,10 +26,28 @@ def matching_items(cfg: Config, query: str) -> list[tuple[str, float]]:
     return sorted(result, key=lambda r: (-r[1], r[0]))
 
 
-def find(conn, cfg: Config, query: str, here: str | None, now: datetime) -> list[dict]:
+def items(conn, cfg: Config, now: datetime) -> list[dict]:
+    """Every item by name, with how many usable units are recorded and in how many places."""
+    listed = []
+    for key, info in sorted(cfg.items.items(), key=lambda i: i[1]["name"]):
+        [group] = find(conn, cfg, "", None, now, item=key)
+        usable = [r for r in group["results"] if r["usable"]]
+        listed.append({"item": key, "name": info["name"], "strength": info["strength"],
+                       "usable": sum(r["qty"] for r in usable),
+                       "places": len({r["location"] for r in usable})})
+    return listed
+
+
+def find(conn, cfg: Config, query: str, here: str | None, now: datetime,
+         item: str | None = None) -> list[dict]:
+    """item: one chosen from the list, shown alone. Otherwise search by the typed name."""
     here = here if cfg.locations.get(here, {}).get("drawers") else None
     groups = []
-    for key, score in matching_items(cfg, query):
+    if item is None:
+        wanted = matching_items(cfg, query)
+    else:
+        wanted = [(item, 1.0)] if item in cfg.items else []
+    for key, score in wanted:
         results = []
         for b in conn.execute("SELECT * FROM batches WHERE item=?", (key,)).fetchall():
             in_transit = b["location"] == "TRANSIT"
@@ -55,6 +73,7 @@ def find(conn, cfg: Config, query: str, here: str | None, now: datetime) -> list
                                     r["expiry"] or "9999"))
         groups.append({"item": key, "name": cfg.items[key]["name"],
                        "strength": cfg.items[key]["strength"],
-                       "exact": _letters(query) == _letters(cfg.items[key]["name"]),
+                       "exact": item is not None
+                       or _letters(query) == _letters(cfg.items[key]["name"]),
                        "results": results})
     return groups

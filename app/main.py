@@ -269,9 +269,15 @@ def state(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
 
 
 @app.get("/api/find")
-def find_stock(q: str = "", here: str | None = None, conn=Depends(get_conn),
-               cfg: Config = Depends(get_config)):
-    return {"query": q, "groups": find.find(conn, cfg, q, here, db.utcnow())}
+def find_stock(q: str = "", here: str | None = None, item: str | None = None,
+               conn=Depends(get_conn), cfg: Config = Depends(get_config)):
+    return {"query": q, "groups": find.find(conn, cfg, q, here, db.utcnow(), item=item)}
+
+
+@app.get("/api/items")
+def item_list(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
+    """For the search box: every item and how much of it is usable."""
+    return find.items(conn, cfg, db.utcnow())
 
 
 @app.get("/api/trace")

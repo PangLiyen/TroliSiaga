@@ -11,6 +11,7 @@ import itertools
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -112,6 +113,7 @@ class Browser:
         t = Tab(ws, name)
         for domain in ("Page", "Runtime", "Log", "DOM"):
             await t.send(domain + ".enable")
+        await t.send("Emulation.setFocusEmulationEnabled", enabled=True)  # else no focus events
         await t.size(width, height)
         return t
 
@@ -192,6 +194,22 @@ async def journey():
         await nurse.see("Movement history")
         await nurse.see("Arrived")
         step("lot trace shows picked, sent, arrived")
+        options = "[...document.querySelectorAll('#item-list li[role=option]')]"
+        box = "document.querySelector('header input[name=q]')"
+        for width in (390, 1280):
+            await nurse.size(width, 844)
+            await nurse.go(URL + "/dashboard")
+            await nurse.js(f"{box}.focus()")
+            await nurse.wait(f"{options}.length === 8", "all eight items listed", 10)
+            assert await nurse.js("(r => r.left >= 0 && r.right <= innerWidth)(document.getElementById('item-list').getBoundingClientRect())"), "list off screen"
+            await nurse.shot(f"{SHOTS}/search-{width}.png", full=False)
+        await nurse.js(f"{box}.value = 'atr'; {box}.dispatchEvent(new Event('input'))")
+        await nurse.wait(f"{options}.length === 1", "list narrowed to one", 10)
+        await nurse.js(f"{box}.dispatchEvent(new KeyboardEvent('keydown', {{key: 'ArrowDown'}}))")
+        await nurse.js(f"{box}.dispatchEvent(new KeyboardEvent('keydown', {{key: 'Enter'}}))")
+        await nurse.wait("location.search === '?item=atropine'", "atropine page", 10)
+        await nurse.wait("[...document.querySelectorAll('#content h2')].map(h => h.textContent).join() === 'Atropine 0.6 mg/mL'", "only atropine shown", 10)
+        step("search box lists all items; choosing one shows that item only")
         for name, path in (("scan", "/scan"), ("dashboard", "/dashboard"), ("pharmacy", "/pharmacy"),
                            ("runner", "/runner"), ("find", "/find?q=atropine"), ("metrics", "/metrics")):
             for width, height in ((390, 844), (1280, 900)):
@@ -211,6 +229,9 @@ async def journey():
 def main() -> int:
     SHOTS.mkdir(parents=True, exist_ok=True)
     subprocess.run([sys.executable, str(ROOT / "scripts" / "make_demo_samples.py")], check=True)
+    with socket.socket() as probe:
+        if probe.connect_ex(("127.0.0.1", PORT)) == 0:  # an old server would be tested instead
+            sys.exit(f"port {PORT} is in use: stop whatever is on it first")
     with tempfile.TemporaryDirectory() as scratch:
         server = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT)], cwd=ROOT,
@@ -223,7 +244,7 @@ def main() -> int:
                     break
                 except OSError:
                     if server.poll() is not None:
-                        raise RuntimeError(f"the server did not start: is port {PORT} in use?")
+                        raise RuntimeError("the server did not start")
                     asyncio.run(asyncio.sleep(0.2))
             return 0 if asyncio.run(journey()) else 1
         finally:

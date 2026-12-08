@@ -36,3 +36,22 @@ def test_expiry_is_judged_by_the_local_date(conn, cfg):
     after_midnight_in_malaysia = NOW.replace(hour=18)  # 02:00 on 9 December
     [result] = find.find(conn, cfg, "adrenaline", "ED", after_midnight_in_malaysia)[0]["results"]
     assert result["expired"] and not result["usable"]
+
+
+def test_item_list_counts_only_usable_units(conn, cfg):
+    put(conn, cfg, "ED", lot="OK")
+    put(conn, cfg, "ICU", lot="OK2")
+    put(conn, cfg, "ICU", lot="OLD", days=-1)
+    listed = {i["item"]: i for i in find.items(conn, cfg, NOW)}
+    assert set(listed) == set(cfg.items)  # every item, stocked or not
+    assert (listed["adrenaline"]["usable"], listed["adrenaline"]["places"]) == (2, 2)
+    assert (listed["atropine"]["usable"], listed["atropine"]["places"]) == (0, 0)
+    names = [i["name"] for i in find.items(conn, cfg, NOW)]
+    assert names == sorted(names)
+
+
+def test_choosing_an_item_shows_that_item_only(conn, cfg):
+    put(conn, cfg, "ED")
+    [group] = find.find(conn, cfg, "", None, NOW, item="adrenaline")
+    assert (group["item"], group["exact"], len(group["results"])) == ("adrenaline", True, 1)
+    assert find.find(conn, cfg, "", None, NOW, item="not_an_item") == []

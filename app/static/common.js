@@ -131,6 +131,74 @@ for (const link of document.querySelectorAll("nav a")) {
   if (link.pathname === location.pathname) link.setAttribute("aria-current", "page");
 }
 
+// The search box lists every item. Choosing one shows that item alone; anything else
+// typed is searched by name, with spelling help, as before.
+function itemPicker() {
+  const form = document.querySelector("header form[role=search]");
+  const input = form.querySelector("input[name=q]");
+  const list = el("ul", { id: "item-list", role: "listbox", "aria-label": "Items", hidden: true });
+  let items = [];
+  let shown = [];
+  let at = -1; // highlighted option
+  form.append(list);
+  for (const [key, value] of Object.entries({ role: "combobox", "aria-controls": "item-list",
+    "aria-expanded": "false", "aria-autocomplete": "list", autocomplete: "off" })) input.setAttribute(key, value);
+
+  const open = (yes) => {
+    list.hidden = !yes;
+    input.setAttribute("aria-expanded", String(yes));
+    if (!yes) { at = -1; input.removeAttribute("aria-activedescendant"); }
+  };
+  const choose = (item) => { location.href = "/find?item=" + encodeURIComponent(item.item); };
+  const letters = (text) => text.toLowerCase().replace(/[^a-z]/g, "");
+  const draw = (all) => {
+    const typed = all ? "" : letters(input.value);
+    // Start of a word only, so that "adrenaline" never offers a look-alike by its ending.
+    shown = items.filter((i) => !typed || [i.name, ...i.name.split(" ")].some((w) => letters(w).startsWith(typed)));
+    at = Math.min(at, shown.length - 1);
+    list.replaceChildren(...(shown.length ? shown.map((i, n) => el("li", { id: "item-" + n, role: "option",
+      "aria-selected": String(n === at), class: i.usable ? "" : "none",
+      onmousedown: (e) => e.preventDefault(), onclick: () => choose(i) },
+      el("span", {}, el("strong", {}, i.name), " " + i.strength),
+      i.usable ? el("span", { class: "tag green" }, i.usable + " usable · " + i.places + " place" + (i.places > 1 ? "s" : ""))
+        : tag("none usable", "red")))
+      : [el("li", { class: "hint" }, "Not on the list. Press Find to search with spelling help.")]));
+    if (at >= 0) {
+      input.setAttribute("aria-activedescendant", "item-" + at);
+      list.children[at].scrollIntoView({ block: "nearest" });
+    }
+  };
+  const load = async (all) => {
+    items = await api("/api/items"); // fresh each time: stock changes
+    if (document.activeElement !== input) return;
+    draw(all);
+    open(true);
+  };
+  const reveal = () => { input.select(); load(true).catch(() => {}); };
+  input.addEventListener("focus", reveal);
+  input.addEventListener("click", () => { if (list.hidden) reveal(); });
+  input.addEventListener("input", () => { at = -1; if (items.length) { draw(); open(true); } else load().catch(() => {}); });
+  input.addEventListener("blur", () => open(false));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") open(false);
+    else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && shown.length) {
+      e.preventDefault();
+      if (list.hidden) { open(true); }
+      at = (at + (e.key === "ArrowDown" ? 1 : at < 0 ? 0 : -1) + shown.length) % shown.length;
+      draw(input.selectionStart === 0 && input.selectionEnd === input.value.length);
+    } else if (e.key === "Enter" && !list.hidden && at >= 0) {
+      e.preventDefault();
+      choose(shown[at]);
+    }
+  });
+  // A full item name typed out, then Find, means that item.
+  form.addEventListener("submit", (e) => {
+    const exact = items.find((i) => letters(i.name) === letters(input.value));
+    if (exact) { e.preventDefault(); choose(exact); }
+  });
+}
+itemPicker();
+
 // Reload on any change, and every 15 s so ages and stalled flags move on.
 // Pages that alert people (alerts = true) report back once the alert is on screen.
 function live(refresh, alerts, onTiming, onTracking) {

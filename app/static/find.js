@@ -1,6 +1,7 @@
 "use strict";
 const params = new URLSearchParams(location.search);
 const query = params.get("q") || "";
+const chosen = params.get("item") || ""; // picked from the search box list
 document.querySelector("header input[name=q]").value = query;
 
 async function render() {
@@ -11,7 +12,9 @@ async function render() {
   const picker = el("select", { id: "here", onchange: (e) => { localStorage.setItem("here", e.target.value); act(render); } },
     el("option", { value: "" }, "choose…"),
     Object.keys(s.drawers).map((k) => el("option", { value: k, selected: k === here }, name(k))));
-  const found = query ? await api("/api/find?q=" + encodeURIComponent(query) + "&here=" + encodeURIComponent(here)) : null;
+  if (chosen && s.items[chosen]) document.querySelector("header input[name=q]").value = s.items[chosen].name;
+  const search = chosen ? "item=" + encodeURIComponent(chosen) : "q=" + encodeURIComponent(query);
+  const found = query || chosen ? await api("/api/find?" + search + "&here=" + encodeURIComponent(here)) : null;
 
   const groups = (found ? found.groups : []).map((g, position) => {
     // Only the best-matching item is ever suggested, never a look-alike listed below it.
@@ -37,8 +40,8 @@ async function render() {
   const content = document.getElementById("content");
   content.replaceChildren(
     el("label", {}, "I am at ", picker),
-    !query ? el("p", {}, "Type an item name in the search box above.")
-      : groups.length ? el("div", {}, groups) : el("p", {}, "No item on the list matches “" + query + "”."),
+    !query && !chosen ? el("p", {}, "Choose an item from the search box above, or type its name.")
+      : groups.length ? el("div", {}, groups) : el("p", {}, "No item on the list matches “" + (query || chosen) + "”."),
     openTrace.key ? tracePanel() : "");  // replaceChildren would print null as text
 }
 

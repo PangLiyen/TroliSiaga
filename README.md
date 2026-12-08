@@ -86,6 +86,8 @@ flowchart LR
 
 Gateway reports show where each trolley and delivery was last heard. They never change stock or confirm an arrival. The dashboard also shows use by hour of day.
 
+The search box on every page lists all items with their usable units. Choosing one shows that item alone; a misspelt name is still searched, with look-alikes listed separately.
+
 At any point, **Trace this lot** on the Find page shows one batch's logged history (received, moved, used, removed as expired) and where it is recorded now. It only reads the log and changes nothing.
 
 ### Sequence diagram
@@ -95,11 +97,14 @@ sequenceDiagram
   actor Nurse
   participant App as TroliSiaga
   actor Pharmacy
+  actor Runner
   Nurse->>App: Photo of a drawer
   App-->>Nurse: What was read, and what was not
   Nurse->>App: Confirm
   App->>Pharmacy: Transfer request for what is short
-  Pharmacy->>App: Pick, then send
+  Pharmacy->>App: Approve and pick
+  App->>Runner: Delivery ready to collect
+  Runner->>App: Collected, on my way
   App-->>Nurse: Shown as in transit
   Nurse->>App: Photo at the destination
   App->>App: Match item and lot, mark arrived
@@ -139,17 +144,17 @@ Good ward Wi-Fi could also do this. The case for 5G is one connection that does 
 
 | Page | Used for |
 | --- | --- |
-| [`/dashboard`](https://trolisiaga.vercel.app/dashboard) | Building view, shortage risk, stalled transfers, expiry moves |
+| [`/dashboard`](https://trolisiaga.vercel.app/dashboard) | Building view, shortage risk, stalled transfers, positions, use by hour, expiry moves |
 | [`/scan`](https://trolisiaga.vercel.app/scan) | Photograph a drawer, review, record use, sign off |
 | [`/pharmacy`](https://trolisiaga.vercel.app/pharmacy) | Transfer queue |
 | [`/runner`](https://trolisiaga.vercel.app/runner) | Delivery tasks for whoever carries them |
-| [`/find`](https://trolisiaga.vercel.app/find) | Nearest usable stock, and the history of one lot |
+| [`/find`](https://trolisiaga.vercel.app/find) | Nearest usable stock for the item chosen in the search box, and the history of one lot |
 | [`/metrics`](https://trolisiaga.vercel.app/metrics) | Measured timings and reading accuracy |
 
 > [!WARNING]
 > This hosting is not reliable for a shared demo. It can run several copies of the app, each with its own data, so changes and timings can disappear and two devices may disagree. There are no logins: anyone with the link can change or reset the data.
 
-Other hosting options are in [docs/DEPLOY.md](docs/DEPLOY.md).
+Pushing to GitHub does not update the live site: run `make deploy`. Other hosting options are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ---
 
@@ -163,27 +168,28 @@ Other hosting options are in [docs/DEPLOY.md](docs/DEPLOY.md).
 | Runner tasks and use by hour | **Works** |
 | Gateway reporting | **Simulated**: the intake works, there is no gateway hardware |
 | Label reading and drawer markers | **Works** on generated sheets |
-| Scan, dashboard, pharmacy and find pages | **Works** |
+| All six pages | **Works**, checked in headless Chrome at phone and desktop width |
 | Hosted with HTTPS | **Live**, with the limits above |
 | Reading accuracy on printed labels | Not yet measured |
 | Network timings on 5G, 4G and Wi-Fi | Not yet measured |
-| Live camera on a real phone | Pending test |
+| Live camera and phone layout on a real phone | Pending test |
 
 ## Repository structure
 
 | Path | Purpose |
 | --- | --- |
-| `app/` | Server: stock, transfers, forecast, replenishment, label reading |
+| `app/` | Server: stock, transfers, forecast, replenishment, label reading, lot tracing, positions |
 | `app/static/` | The six pages |
 | `config.yaml` | Items, locations, walking times and thresholds |
 | `scripts/` | Prop labels, demo samples, gateway simulator, reading accuracy and browser checks |
 | `tests/` | Automated tests |
-| `docs/` | Specification, checklist and hosting guide |
+| `docs/` | Specification, checklist, hosting, 5G and AI tool notes |
+| `Makefile`, `.github/` | Command shortcuts and the test workflow |
 | `Dockerfile`, `fly.toml`, `render.yaml`, `vercel.json` | Deployment |
 
 ## Quick start
 
-You need **Python 3.12** and [**uv**](https://docs.astral.sh/uv/).
+You need **Python 3.12** and [**uv**](https://docs.astral.sh/uv/). `make e2e` also needs Chrome or Chromium.
 
 ```sh
 make setup
@@ -193,14 +199,19 @@ make reset    # in a second terminal: seed the simulated starting scene
 
 `make` lists every command. Without `make`, each is a one-line `uv` or `curl` command in the [Makefile](Makefile). API docs are at `/docs`.
 
-Try the demo without a printer: `make samples`, then upload the three images from `data/demo/` on **Scan** in order, picking and sending the request on **Pharmacy** or **Runner** before the third. Run `make simulate` to see trolleys and deliveries move.
+Try the demo without a printer:
+
+1. `make samples`, and `make simulate` in another terminal to see trolleys and deliveries move.
+2. Reset the demo. On **Scan**, upload `sample1` and then `sample2` from `data/demo/`, confirming each.
+3. On **Pharmacy**, tap **Approve and pick**. On **Runner**, tap **Collected, on my way** (this button shows only until the delivery is sent).
+4. Upload `sample3` and confirm: the arrival is recorded. Sign off.
 
 Try a scan with prop labels:
 
 1. `uv run python scripts/make_labels.py`, then print `data/prop-labels.pdf` (pages 1-2: Emergency Department drawers; page 3: spares).
 2. Reset the demo from the dashboard. Open **Scan** and photograph a whole drawer with its marker.
 
-To use a phone against your own computer, run with `--host 0.0.0.0` on a trusted network and open `http://<computer-ip>:8000`. The live camera needs HTTPS, so use **Photo from camera app or file** there.
+To use a phone against your own computer, run `uv run uvicorn app.main:app --host 0.0.0.0` on a trusted network and open `http://<computer-ip>:8000`. The live camera needs HTTPS, so use **Photo from camera app or file** there.
 
 ## Testing
 
@@ -237,7 +248,7 @@ AirDropped iPhone photos are HEIC; convert with `sips -s format jpeg IN.heic --o
 
 - **Edge computing:** read labels close to the ward.
 - **Network slicing:** reserve capacity for stock alerts.
-- **RedCap:** lower-cost 5G devices for trolleys and porters.
+- **RedCap and indoor gateways:** lower-cost 5G devices for trolleys and porters, replacing the simulator.
 
 None of these is built.
 
