@@ -16,6 +16,26 @@ nav a { padding: 0.45rem 0.75rem; border-radius: 999px; color: var(--ink); text-
 nav a:hover { background: var(--accent-soft); }
 nav a[aria-current="page"] { background: var(--accent); color: #fff; }
 header form { display: flex; gap: 0.35rem; }
+/* The item list drops from the search box, so it is on screen where the finger is and
+   not below the page title. The wrapper only exists to give the list something to hang
+   from; it takes the form's place in the header row and adds nothing to the layout. */
+.picker-anchor { position: relative; }
+/* Fixed, not absolute: the list is placed from the box's position on the *screen*, so a
+   phone keyboard cannot push it under the keys, and the page scrolling under it does not
+   carry it away. find.js replaces all of these in one cssText write when the list opens;
+   what is here is the fallback for a browser that has not run the script yet. */
+.picker { position: fixed; z-index: 3; top: 100%; left: 0; width: min(26rem, 92vw);
+  max-height: min(60vh, 26rem); overflow-y: auto; margin-top: 0.35rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 8px 24px rgb(23 37 43 / 18%); }
+/* Opened upward when the box is near the bottom of the screen: it hangs from the box's
+   top edge instead. The offset margins follow, so the gap to the box stays the same. */
+.picker.up { margin-top: 0; margin-bottom: 0.35rem; }
+.picker .panel { margin: 0; border: 0; border-radius: 12px; }
+/* A phone is narrower than the drop-down, so it takes the width it has. */
+@media (max-width: 40rem) {
+  .picker { width: calc(100vw - 2rem); }
+}
 main, footer { max-width: 68rem; margin: 0 auto; padding: 0.75rem 1rem; }
 footer { color: var(--muted); font-size: 0.8rem; padding-bottom: 2rem; }
 h1 { font-size: 1.5rem; margin: 0.5rem 0 0.75rem; }
@@ -23,6 +43,10 @@ h2 { font-size: 1.05rem; margin: 0 0 0.6rem; }
 
 input, select, button, .button { font: inherit; color: var(--ink); background: var(--surface);
   border: 1px solid #b9c6cb; border-radius: 8px; padding: 0.5rem 0.75rem; max-width: 100%; min-height: 2.6rem; }
+/* iOS Safari zooms the page when a field is focused below 16px, and that zoom is what
+   makes the field jump as the keyboard opens. 16px is the smallest that avoids it, so the
+   fields are set to it rather than the whole page's type. */
+input, select { font-size: 16px; }
 button, .button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
 button:hover, .button:hover { border-color: var(--accent); }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }

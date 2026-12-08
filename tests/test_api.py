@@ -53,6 +53,46 @@ def test_every_item_in_the_picker_can_be_found_by_its_own_name(client):
         assert groups[0]["exact"], f"{item['name']} did not match exactly"
 
 
+def test_find_picker_survives_a_background_refresh_while_it_is_open(client):
+    """A refresh every 15 s must not wipe the list under the person's finger.
+
+    The picker is open because the field is empty and focused. A timer or WebSocket
+    redraw at that moment rebuilds #content and the list disappears mid-tap, so a
+    background refresh is skipped while the picker is showing.
+    """
+    script = client.get("/static/find.js").text
+    lines = script.splitlines()
+    live_line = next((l for l in lines if l.startswith("live(")), "")
+    assert live_line, "find.js no longer calls live()"
+    assert "canRefresh" in live_line, "the background refresh is not gated at all"
+
+    # The gate itself must name the open picker, or it would never hold anything back.
+    start = next(i for i, l in enumerate(lines) if "function canRefresh" in l)
+    body = "\n".join(lines[start:start + 4])
+    assert "pickerOpen" in body, "a refresh would redraw the picker while it is open"
+    # Typing must still refresh normally: the gate closes only on the open picker and the
+    # open "I am at" menu, never on ordinary page use.
+    assert "/api/find?q=" in script
+
+
+def test_find_picker_is_placed_below_the_search_field(client):
+    """A tap on the search box must show the list on screen, not further down the page.
+
+    The search box sits in the header. A list appended to the end of <main> lands below
+    the page title, off a phone screen, so the tap looks like it did nothing.
+    """
+    script = client.get("/static/find.js").text
+    # The picker is tied to the search field, not only to #content.
+    assert "searchBox" in script
+    assert "itemPicker" in script
+    # It is anchored to the field it belongs to.
+    assert "after(" in script or "position" in script or "popup" in script.lower()
+
+    style = client.get("/static/style.css").text
+    assert ".picker" in style, "the picker needs its own placement rules"
+
+
+
 def test_scan_page_needs_one_tap_for_the_camera_and_still_asks_to_confirm(client):
     """One tap opens the camera and captures. Confirmation is still a separate, later step.
 

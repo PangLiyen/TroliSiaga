@@ -7,14 +7,47 @@ searchBox.value = query;
 // The picker is a shortcut for someone who cannot recall a name. It never replaces
 // typing, and it never decides which item is the match: choosing one searches for its
 // exact name, so results and look-alike grouping come from the same place as before.
+//
+// It is drawn under the search box rather than in the page body, because the box is in
+// the header: a list appended to the end of <main> lands below the page title and off a
+// phone screen, which looks like the tap did nothing. It has to hang from a wrapper
+// around the form, not from the header: the header is a tall flex row on a phone, so
+// "top: 100%" from it would still put the list below the fold.
 let pickerOpen = false;
+const form = searchBox.closest("form");
+const anchor = el("div", { class: "picker-anchor" });
+form.replaceWith(anchor);
+anchor.append(form);
+const pickerHolder = el("div", { class: "picker", hidden: true });
+anchor.append(pickerHolder);
 searchBox.addEventListener("focus", () => {
-  if (!pickerOpen && !searchBox.value.trim()) { pickerOpen = true; act(render); }
+  if (!searchBox.value.trim()) showPicker(true);
 });
+// Where that wrapper is, though, is not where a phone screen ends. On a phone the header
+// stacks, so the search box sits low, and the keyboard rises over it as soon as the box
+// has focus. A list placed "under the box" by the layout therefore opens behind the keys.
+// So the list is measured against the visual viewport on the device, not the page: the
+// visual viewport is the part of the page the keyboard has not covered.
+//
+// The keyboard takes its time to rise, and it rises over the list. Re-measuring after the
+// fact is what puts the list back on screen under the keys. Reading the field again also
+// catches Safari scrolling it into view above the keyboard.
+if (window.visualViewport) {
+  visualViewport.addEventListener("resize", () => placePicker());
+  visualViewport.addEventListener("scroll", () => placePicker());
+}
 // A search submitted from the header reloads the page, so closing on input is enough.
 searchBox.addEventListener("input", () => {
-  const open = !searchBox.value.trim();
-  if (open !== pickerOpen) { pickerOpen = open; act(render); }
+  if (searchBox.value.trim()) showPicker(false);
+});
+// A tap elsewhere puts the list away, the way a popup is expected to behave. Choosing an
+// item also lands outside, so this must not fight with the navigation it starts.
+document.addEventListener("pointerdown", (event) => {
+  if (!pickerOpen) return;
+  if (pickerHolder.contains(event.target) || searchBox.contains(event.target)) return;
+  pickerOpen = false;
+  pickerHolder.hidden = true;
+  act(render);
 });
 
 function itemPicker(items) {
@@ -42,6 +75,11 @@ async function render() {
     Object.keys(s.drawers).map((k) => el("option", { value: k, selected: k === here }, name(k))));
   const found = query ? await api("/api/find?q=" + encodeURIComponent(query) + "&here=" + encodeURIComponent(here)) : null;
 
+  // The list under the search box. Redrawing it while it is open is what makes it
+  // disappear mid-tap, so refresh() asks before calling render at all (see showPicker).
+  pickerHolder.hidden = !pickerOpen;
+  pickerHolder.replaceChildren(pickerOpen ? itemPicker(s.items) : null);
+
   const groups = (found ? found.groups : []).map((g, position) => {
     // Only the best-matching item is ever suggested, never a look-alike listed below it.
     const best = position === 0 ? g.results.findIndex((r) => r.usable) : -1;
@@ -64,12 +102,78 @@ async function render() {
   });
 
   const content = document.getElementById("content");
-  content.replaceChildren(
+  const children = [
     el("label", {}, "I am at ", picker),
-    !query ? (pickerOpen ? itemPicker(s.items)
-      : el("p", {}, "Type an item name in the search box above. Tap the box to see every item."))
-      : groups.length ? el("div", {}, groups) : el("p", {}, "No item on the list matches “" + query + "”."),
-    openTrace.key ? tracePanel() : "");  // replaceChildren would print null as text
+    query ? (groups.length ? el("div", {}, groups)
+      : el("p", {}, "No item on the list matches “" + query + "”."))
+      // The list itself is under the search box; this only says it is there.
+      : el("p", {}, pickerOpen ? "Choose an item from the list below the search box."
+        : "Type an item name in the search box above. Tap the box to see every item.")];
+  if (openTrace.key) children.push(tracePanel());
+  content.replaceChildren(...children);
+}
+
+// --- the list under the search box -------------------------------------------
+function showPicker(open) {
+  if (open === pickerOpen) return;
+  pickerOpen = open;
+  pickerHolder.hidden = !open;
+  if (open) placePicker();  // measured before the live frame arrives, so it opens placed
+  act(render);
+}
+
+// Put the list where the person can actually see it, on the device rather than on paper.
+//
+// Measured on open, and again whenever the visual viewport changes, because a phone
+// keyboard appears, goes away and changes height (a predictive-text bar, a wider keypad on
+// rotation) after the list is already open. The layout viewport does not move for any of
+// that, so it is the wrong ruler: window.innerHeight and the header's position on the page
+// both stayed the same size while the list was behind the keys.
+//
+// The box is the only thing that matters: the list starts at its lower edge, and opens
+// upward instead when the gap below is smaller than the lettering itself.
+function placePicker() {
+  if (!pickerOpen) return;
+  // The visual viewport is where the keyboard is not. Older browsers have none, and then
+  // the whole window is the best estimate. offsetTop is added because the box hangs from
+  // the viewport's own top, which moves when the page is panned with the keyboard open.
+  const view = window.visualViewport;
+  const screenTop = view ? view.offsetTop : 0;
+  const screenHeight = view ? view.height : window.innerHeight;
+  const box = searchBox.getBoundingClientRect();
+  const gap = 6;  // a hair, so the list does not touch the box it belongs to
+  const spaceBelow = screenHeight - (box.bottom - screenTop) - gap;
+  const spaceAbove = box.top - screenTop - gap;
+  // Picking up usually takes two or three rows. Below that it is the first row and part of
+  // the second, and opening upward shows more of the list.
+  const enoughToRead = 96;
+  const openUpward = spaceBelow < enoughToRead && spaceAbove > (spaceBelow + enoughToRead);
+  // The stylesheet allows for the row's height and the gap by clipping from the bottom
+  // edge of the holder. Taking the whole gap away here as well would cut off that last
+  // row, which is usually the one being looked for.
+  const room = Math.max(enoughToRead, openUpward ? spaceAbove : spaceBelow) + gap;
+
+  // Written in one go: setting the parts separately leaves a stale value behind for
+  // whichever axis this call does not name.
+  pickerHolder.classList.toggle("up", openUpward);
+  pickerHolder.style.cssText = openUpward
+    ? "position: fixed; top: auto; bottom: " + Math.round(screenHeight - (box.top - screenTop) + gap) +
+      "px; max-height: " + Math.round(room) + "px; left: " + Math.round(box.left) + "px; width: " + Math.round(box.width) + "px;"
+    : "position: fixed; top: " + Math.round(box.bottom - screenTop + gap) + "px; bottom: auto; max-height: " +
+      Math.round(room) + "px; left: " + Math.round(box.left) + "px; width: " + Math.round(box.width) + "px;";
+}
+
+async function refresh() {
+  try { await render(); } catch (error) { show(error.message, true); }
+}
+
+// A refresh arriving while the picker is open would redraw it under the person's finger:
+// the tap lands on nothing, or on the wrong row. So a background refresh waits until the
+// picker is closed. Typing still refreshes, because typing closes the picker. The "I am
+// at" select is left alone for the same reason: a redraw would shut the open menu.
+function canRefresh() {
+  const focusing = document.activeElement && document.activeElement.id === "here";
+  return !pickerOpen && !focusing;
 }
 
 // --- trace one lot ------------------------------------------------------------
@@ -149,4 +253,4 @@ function tracePanel() {
 }
 
 act(render);
-live(() => { if (!document.activeElement || document.activeElement.id !== "here") render().catch((e) => show(e.message, true)); });
+live(() => (canRefresh() ? refresh() : null));
