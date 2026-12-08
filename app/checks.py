@@ -47,8 +47,13 @@ def _open_check(conn, check_id: int) -> tuple[dict, dict]:
     return dict(row), json.loads(row["result"])
 
 
+def last_event(conn) -> int:
+    return conn.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0]
+
+
 def add_photo(conn, cfg: Config, *, check_id: int, reading: dict,
-              markers: list[tuple[str, str]]) -> None:
+              markers: list[tuple[str, str]], after_event: int | None = None) -> None:
+    """after_event: the newest event when the photo arrived, before it was read."""
     check, result = _open_check(conn, check_id)
     location, drawer = check["location"], check["drawer"]
     if len(markers) > 1:
@@ -58,26 +63,60 @@ def add_photo(conn, cfg: Config, *, check_id: int, reading: dict,
             raise StockError(f"the marker says {'/'.join(markers[0])}, but this check is for"
                              f" {location}/{drawer}")
         location, drawer = markers[0]
-    result["photos"].append({**reading, "marker": bool(markers)})
+    result["photos"].append({**reading, "marker": bool(markers),
+                             "after_event": last_event(conn) if after_event is None
+                             else after_event})
     conn.execute("UPDATE checks SET location=?, drawer=?, result=? WHERE id=?",
                  (location, drawer, json.dumps(result), check_id))
 
 
-def combined_units(photos: list[dict]) -> list[dict]:
-    """Merge photos without double counting: per item, the photo showing the most wins."""
-    best: dict[str, list] = {}
+def _best(photos: list[dict]) -> dict[str, tuple[list, dict]]:
+    """{item: (units, photo)}: per item, the photo showing the most wins."""
+    best: dict[str, tuple[list, dict]] = {}
     complete = lambda units: (len(units), sum(bool(u["lot"]) + bool(u["expiry"]) for u in units))
     for photo in photos:
         by_item: dict[str, list] = {}
         for unit in photo["units"]:
             by_item.setdefault(unit["item"], []).append(unit)
         for item, units in by_item.items():
-            if item not in best or complete(units) > complete(best[item]):
-                best[item] = units
+            if item not in best or complete(units) > complete(best[item][0]):
+                best[item] = units, photo
+    return best
+
+
+def combined_units(photos: list[dict]) -> list[dict]:
+    """Merge photos without double counting."""
     counts = Counter((u["item"], u["lot"], u["expiry"], u["strength_read"])
-                     for units in best.values() for u in units)
+                     for units, _ in _best(photos).values() for u in units)
     return [{"item": i, "lot": l, "expiry": e, "strength_read": s, "qty": n}
             for (i, l, e, s), n in counts.items()]
+
+
+def _take_used_since(conn, cfg: Config, photos: list[dict], location: str, drawer: str,
+                     seen: Counter, today: date) -> int:
+    """Remove from seen the units recorded as used after the photo that shows them.
+
+    If it is unclear, count fewer: a unit is never assumed to be present.
+    """
+    taken = 0
+    for item, (_, photo) in _best(photos).items():
+        if cfg.locations[location]["kind"] == "trolley" and cfg.items[item]["drawer"] != drawer:
+            continue
+        # Only "Used 1" taps: uses explained at a scan carry a reason.
+        for used in conn.execute(
+                "SELECT lot, expiry, qty FROM events WHERE id > ? AND type='used'"
+                " AND item=? AND \"from\"=? AND reason IS NULL",
+                (photo.get("after_event", float("inf")), item, location)).fetchall():
+            keys = [k for k in seen if k[0] == item and not is_expired(k[2], today)]
+            keys.sort(key=lambda k: (k[1:] != (used["lot"], used["expiry"]),
+                                     k[2] is None, k[2] or ""))
+            left = used["qty"]
+            for key in keys:
+                n = min(left, seen[key])
+                seen[key] -= n
+                left -= n
+                taken += n
+    return taken
 
 
 def _records(conn, location: str, drawer: str) -> list:
@@ -128,6 +167,9 @@ def confirm(conn, cfg: Config, *, check_id: int, units: list[dict], who: str, no
         expiry = date.fromisoformat(u["expiry"]).isoformat() if u.get("expiry") else None
         lot = (u.get("lot") or "").strip().upper() or None
         seen[u["item"], lot, expiry] += u["qty"]
+    # Before arrivals, so that a used unit cannot make room for one.
+    used_since = _take_used_since(conn, cfg, result["photos"], location, drawer, seen,
+                                  local_date(now))
 
     # Units held here for a transfer may still be in the drawer: they are already recorded.
     held = conn.execute("SELECT item, lot, qty FROM batches WHERE location=? AND drawer=?"
@@ -224,4 +266,5 @@ def confirm(conn, cfg: Config, *, check_id: int, units: list[dict], who: str, no
     conn.execute("UPDATE checks SET location=?, drawer=?, confirmed_at=?, who=?, result=?"
                  " WHERE id=?", (location, drawer, now.isoformat(), who, json.dumps(result),
                                  check_id))
-    return {"location": location, "drawer": drawer, "arrived": arrived}
+    return {"location": location, "drawer": drawer, "arrived": arrived,
+            "used_since_photo": used_since}

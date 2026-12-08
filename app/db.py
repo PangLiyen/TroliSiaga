@@ -103,10 +103,14 @@ def transaction(conn: sqlite3.Connection):
 def reset(conn: sqlite3.Connection) -> None:
     """Empty the demo scene. Dropping is the only way past append-only.
 
-    Measured timings are real and are kept.
+    Measured timings are real and are kept. Call inside transaction() with foreign keys
+    off, so that no one sees the tables missing. (executescript would commit early.)
     """
-    conn.execute("PRAGMA foreign_keys = OFF")
     for table in (t for t in TABLES if t != "metrics"):
         conn.execute(f"DROP TABLE IF EXISTS {table}")
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript(SCHEMA)
+    statement = ""
+    for line in SCHEMA.splitlines(keepends=True):
+        statement += line
+        if sqlite3.complete_statement(statement):
+            conn.execute(statement)
+            statement = ""

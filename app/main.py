@@ -7,13 +7,13 @@ import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from statistics import median
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import (Depends, FastAPI, File, HTTPException, Request, UploadFile, WebSocket,
                      WebSocketDisconnect)
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from . import (checks, db, find, forecast, matching, replenish, status, stock, transfers,
                vision)
@@ -184,12 +184,15 @@ for _page in PAGES:
                       include_in_schema=False)
 
 
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
 class Usage(BaseModel):
     item: str
     location: str
     qty: int = Field(1, ge=1)
     lot: str | None = None
-    who: str = Field(min_length=1)
+    who: Name
 
 
 class Line(BaseModel):
@@ -201,17 +204,17 @@ class NewTransfer(BaseModel):
     source: str
     destination: str
     lines: list[Line] = Field(min_length=1)
-    who: str = Field(min_length=1)
+    who: Name
 
 
 class StatusChange(BaseModel):
     # "arrived" is deliberately absent: only a destination scan confirms arrival.
     status: Literal["picked", "in_transit"]
-    who: str = Field(min_length=1)
+    who: Name
 
 
 class SignOff(BaseModel):
-    who: str = Field(min_length=1)
+    who: Name
 
 
 @app.get("/api/state")
@@ -221,10 +224,17 @@ def state(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
     batches = [{**dict(r), "simulated": bool(r["simulated"]),
                 "expired": stock.is_expired(r["expiry"], stock.local_date(now))}
                for r in conn.execute("SELECT * FROM batches ORDER BY location, drawer, item")]
+    confirmed = {(r[0], r[1]): r[2] for r in conn.execute(
+        "SELECT location, drawer, MAX(confirmed_at) FROM checks"
+        " WHERE kind='scan' AND confirmed_at IS NOT NULL GROUP BY location, drawer")}
+    occupied = {(b["location"], b["drawer"]) for b in batches}
     locations = {}
     for key, place in cfg.locations.items():
         stamps = [b["last_verified"] for b in batches
                   if b["location"] == key and b["last_verified"]]
+        # A drawer confirmed empty has no batch to carry the time.
+        stamps += [at for d in place["drawers"]
+                   if (key, d) not in occupied and (at := confirmed.get((key, d)))]
         # The location is only as fresh as its oldest record.
         oldest = min(stamps, default=None)
         age = ((now - datetime.fromisoformat(oldest)).total_seconds() / 3600 * cfg.demo_speed
@@ -335,7 +345,7 @@ def transfer_status(transfer_id: int, body: StatusChange, conn=Depends(get_conn)
 class NewCheck(BaseModel):
     location: str | None = None
     drawer: str | None = None
-    who: str = Field(min_length=1)
+    who: Name
     mode: Literal["check", "after_use"] = "check"
 
 
@@ -348,7 +358,7 @@ class Unit(BaseModel):
 
 class Confirmation(BaseModel):
     units: list[Unit]
-    who: str = Field(min_length=1)
+    who: Name
     location: str | None = None
     drawer: str | None = None
     reductions: dict[str, dict[str, int]] = {}
@@ -365,6 +375,7 @@ def new_check(body: NewCheck, conn=Depends(get_conn), cfg: Config = Depends(get_
 def check_photo(check_id: int, photo: UploadFile = File(...), conn=Depends(get_conn),
                 cfg: Config = Depends(get_config)):
     started = time.monotonic()
+    after_event = checks.last_event(conn)  # reading takes a while: note this first
     data = photo.file.read(MAX_PHOTO_BYTES + 1)
     if len(data) > MAX_PHOTO_BYTES:
         raise HTTPException(413, "photo is too large")
@@ -375,7 +386,8 @@ def check_photo(check_id: int, photo: UploadFile = File(...), conn=Depends(get_c
     reading = matching.read_units(vision.read_lines(image), cfg)
     markers = vision.marker_places(image, cfg)
     with db.transaction(conn):
-        checks.add_photo(conn, cfg, check_id=check_id, reading=reading, markers=markers)
+        checks.add_photo(conn, cfg, check_id=check_id, reading=reading, markers=markers,
+                         after_event=after_event)
         review = checks.review(conn, cfg, check_id, db.utcnow())
     return {**review, "server_ms": (time.monotonic() - started) * 1000}
 

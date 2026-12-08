@@ -266,7 +266,7 @@ function drawReview() {
     reset();
     localStorage.setItem("trolley", done.location);
     await refresh();
-    show("Saved." + (done.arrived.length ? " Arrival confirmed for transfer #" + done.arrived.join(", #") + "." : "") +
+    show("Saved." + (done.used_since_photo ? " " + done.used_since_photo + " unit(s) used after the photo were taken off." : "") + (done.arrived.length ? " Arrival confirmed for transfer #" + done.arrived.join(", #") + "." : "") +
       (done.transfer_requests.length ? " Pharmacy has a request." : ""));
   }) }, "Confirm and save");
 

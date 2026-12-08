@@ -100,9 +100,15 @@ Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-s
 - A ward cannot give up expiring stock until its replacement has arrived (the donor safety rule).
 - `demo_speed` compresses stalled and stale times only, not the usage history.
 
-## Known issues, not yet fixed (found by tests, 8 Dec)
-- "Used 1" tapped between a photo and its confirmation is undone by the confirmation.
-- A request the pharmacy can no longer fill suppresses the escalation (see no cancel, above).
-- A drawer confirmed empty can leave its location showing "never verified".
-- The server accepts a name made only of spaces.
-- A page refreshing during "Reset demo" can get a server error (rare).
+## Known issues from 8 Dec tests: fixed (tests in `tests/test_known_bugs.py`)
+- [x] "Used 1" between a photo and its confirmation now still counts.
+- [x] A request the pharmacy can no longer fill no longer hides the escalation.
+- [x] A drawer confirmed empty now shows when it was verified.
+- [x] A name made only of spaces is rejected.
+- [x] A page refreshing during "Reset demo" no longer sees half-built data.
+
+Limits of these fixes:
+- If a unit was already gone when photographed and "Used 1" is tapped afterwards, it is taken off
+  twice (the count errs low). Rescan the drawer to correct it.
+- An unfillable request stays in the pharmacy queue (no cancel). If stock returns, check the queue
+  for a duplicate before picking.

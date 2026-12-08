@@ -14,11 +14,38 @@ from .stock import free_batches, local_date, log_event, pickable
 SYSTEM = "system"
 
 
-def _open_quantity(conn, item: str, *, destination: str | None = None,
+def _unfillable(conn, cfg: Config, now: datetime) -> set[int]:
+    """Unpicked requests that a store no longer has the stock for, oldest served first.
+
+    Picking is all or nothing, so none of their lines can arrive. Ward donors are left
+    out: they may only be waiting for their own replacement.
+    """
+    reserved: dict[tuple[str, str], int] = {}
+    blocked = set()
+    for row in conn.execute("SELECT * FROM transfers WHERE status='requested'"
+                            " ORDER BY id").fetchall():
+        source = row["source"]
+        if cfg.locations[source]["kind"] != "store":
+            continue
+        lines = json.loads(row["lines"])
+        if any(sum(b["qty"] for b in pickable(conn, cfg, l["item"], source, now))
+               - reserved.get((source, l["item"]), 0) < l["qty"] for l in lines):
+            blocked.add(row["id"])
+            continue
+        for l in lines:
+            reserved[source, l["item"]] = reserved.get((source, l["item"]), 0) + l["qty"]
+    return blocked
+
+
+def _open_quantity(conn, cfg: Config, item: str, now: datetime, *,
+                   destination: str | None = None,
                    source: str | None = None) -> int:
     """Units already promised: on the way to a destination, or requested from a source."""
     total = 0
+    blocked = _unfillable(conn, cfg, now)
     for row in conn.execute("SELECT * FROM transfers WHERE status != 'arrived'").fetchall():
+        if row["id"] in blocked:
+            continue
         if source is not None:
             # Once picked, units are held and no longer count as the source's free stock.
             if row["source"] == source and row["status"] == "requested":
@@ -36,7 +63,7 @@ def _open_quantity(conn, item: str, *, destination: str | None = None,
 def _spare_at(conn, cfg: Config, item: str, source: str, now: datetime) -> int:
     """How many units a source can give. A ward must stay safe after giving."""
     free = sum(b["qty"] for b in pickable(conn, cfg, item, source, now))
-    promised = _open_quantity(conn, item, source=source)
+    promised = _open_quantity(conn, cfg, item, now, source=source)
     free -= promised
     if cfg.locations[source]["kind"] == "store":
         return max(free, 0)
@@ -59,7 +86,7 @@ def plan(conn, cfg: Config, now: datetime) -> tuple[dict, list[dict]]:
             if not forecast["alert"]:
                 continue
             need = (target_level(cfg, item, forecast["rate"]) - forecast["usable"]
-                    - _open_quantity(conn, item, destination=destination))
+                    - _open_quantity(conn, cfg, item, now, destination=destination))
             donors = sorted((w for w in wards(cfg) if w != destination),
                             key=lambda w: cfg.walk_minutes(w, destination))
             for source in stores + donors:
@@ -82,11 +109,13 @@ def run(conn, cfg: Config, now: datetime) -> list[int]:
     """Turn alerts into requests, adding to an unpicked request for the same route."""
     proposals, _ = plan(conn, cfg, now)
     ids = []
+    blocked = _unfillable(conn, cfg, now)  # never add to one of these
     for (source, destination), items in proposals.items():
         lines = [{"item": i, "qty": q} for i, q in items.items()]
-        row = conn.execute(
+        row = next((r for r in conn.execute(
             "SELECT * FROM transfers WHERE status='requested' AND source=? AND destination=?"
-            " AND requested_by=?", (source, destination, SYSTEM)).fetchone()
+            " AND requested_by=? ORDER BY id", (source, destination, SYSTEM)).fetchall()
+            if r["id"] not in blocked), None)
         if not row:
             ids.append(transfers.request(conn, cfg, source=source, destination=destination,
                                          lines=lines, who=SYSTEM, now=now))
@@ -110,7 +139,7 @@ def expiry_moves(conn, cfg: Config, now: datetime) -> list[dict]:
     suggestions = []
     for holder in wards(cfg):
         for item in cfg.items:
-            promised = _open_quantity(conn, item, source=holder)
+            promised = _open_quantity(conn, cfg, item, now, source=holder)
             for batch in free_batches(conn, item, holder):
                 # Units already requested from this ward go earliest expiry first.
                 requested = min(promised, batch["qty"])
