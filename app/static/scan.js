@@ -35,14 +35,17 @@ let last = null; // timings of the latest photo from this device
 const video = el("video", { autoplay: true, playsinline: true });
 video.muted = true;
 const viewfinder = el("div", { class: "viewfinder", hidden: true }, video);
-// One tap: open the camera, then take the photo once there is a picture to take.
-const captureButton = el("button", { class: "primary", onclick: () => act(cameraAndCapture) }, "Scan the drawer");
+// One button, two taps: the first opens the camera so the person can aim, the second
+// takes the photo. Opening and photographing in the same tap captures whatever the phone
+// happened to be pointing at, which is not yet the drawer.
+const captureButton = el("button", { class: "primary", onclick: () => act(cameraButton) }, "Scan the drawer");
 const closeButton = el("button", { hidden: true, onclick: () => closeCamera() }, "Close camera");
 
 function cameraControls() {
   viewfinder.hidden = closeButton.hidden = !stream;
   captureButton.disabled = busy;
-  captureButton.textContent = busy ? "Reading…" : "Scan the drawer";
+  captureButton.textContent = busy ? "Reading…"
+    : stream ? "Take the photo" : "Scan the drawer";
 }
 
 // A stream that has only just been attached has no frame yet, so drawing from it would
@@ -60,10 +63,10 @@ function firstFrame() {
   });
 }
 
-async function cameraAndCapture() {
-  if (!stream) await openCamera();
-  await firstFrame();
-  await capture();
+// The button means "open the camera" until there is a camera, then "take the photo".
+async function cameraButton() {
+  if (!stream) await openCamera();  // aim from here; nothing is captured yet
+  else await capture();
 }
 
 async function openCamera() {
@@ -83,6 +86,8 @@ async function openCamera() {
   video.srcObject = stream;
   cameraControls();
   await video.play();
+  // The button now says "Take the photo", so its second tap has a frame to take.
+  await firstFrame();
 }
 
 function closeCamera() {

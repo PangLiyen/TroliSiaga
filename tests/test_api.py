@@ -53,6 +53,47 @@ def test_every_item_in_the_picker_can_be_found_by_its_own_name(client):
         assert groups[0]["exact"], f"{item['name']} did not match exactly"
 
 
+def test_scan_page_takes_a_photo_on_the_second_tap_not_the_first(client):
+    """First tap aims, second tap captures. Nothing is photographed before the person aims.
+
+    Opening the camera and immediately taking a frame photographs whatever the phone
+    happened to be pointing at, so the two steps are separate: one button that opens
+    the camera, then the same button captures once a picture is on screen.
+    """
+    script = client.get("/static/scan.js").text
+    # One button drives the camera, not two.
+    assert "Open live camera" not in script
+    assert "Scan the drawer" in script
+    # It waits for a real frame, so the second tap has a picture to take.
+    assert "loadedmetadata" in script or "canplay" in script
+    # A refused or unsupported camera explains itself and leaves the photo route open.
+    assert "NotAllowedError" in script
+    assert "Photo from camera app or file" in script
+    # Confirmation still exists and is still a separate action (spec section 4).
+    assert "Confirm and save" in script
+    # No video leaves the device.
+    assert "MediaRecorder" not in script
+
+
+def test_scan_camera_does_not_capture_as_soon_as_it_opens(client):
+    """The camera opens on the first tap and waits. Capturing is the next tap, not the same one.
+
+    A single handler that opens the camera and then draws a frame cannot leave the person
+    time to aim, so opening and capturing must be separate steps in the code as well.
+    """
+    script = client.get("/static/scan.js").text
+    # The old combined helper opened the camera and captured in one go. It must be gone.
+    assert "cameraAndCapture" not in script
+    # Opening the camera must not lead straight into capture().
+    for line in script.splitlines():
+        if "openCamera" in line and "function" not in line and "async function" not in line:
+            assert "capture()" not in line, f"openCamera is followed by a capture: {line.strip()}"
+    # And capture() must not be reached from the streaming promise that follows openCamera.
+    assert "await firstFrame();\n  await capture();" not in script
+    # The second tap is what takes the photo.
+    assert "capture" in script and "Close camera" in script
+
+
 def test_find_picker_survives_a_background_refresh_while_it_is_open(client):
     """A refresh every 15 s must not wipe the list under the person's finger.
 
@@ -90,28 +131,6 @@ def test_find_picker_is_placed_below_the_search_field(client):
 
     style = client.get("/static/style.css").text
     assert ".picker" in style, "the picker needs its own placement rules"
-
-
-
-def test_scan_page_needs_one_tap_for_the_camera_and_still_asks_to_confirm(client):
-    """One tap opens the camera and captures. Confirmation is still a separate, later step.
-
-    Live capture waits for a real frame before drawing it, because a stream that has
-    not started yet has no picture to send. Nothing streams: one still is uploaded.
-    """
-    script = client.get("/static/scan.js").text
-    # One button for the camera, not two.
-    assert "Open live camera" not in script
-    assert "Scan the drawer" in script
-    # It waits for the picture rather than capturing an empty frame.
-    assert "loadedmetadata" in script or "canplay" in script
-    # A refused or unsupported camera explains itself and leaves the photo route open.
-    assert "NotAllowedError" in script
-    assert "Photo from camera app or file" in script
-    # Confirmation still exists and is still a separate action (spec section 4).
-    assert "Confirm and save" in script
-    # No video leaves the device.
-    assert "MediaRecorder" not in script
 
 
 def test_state_use_and_transfer(client):
