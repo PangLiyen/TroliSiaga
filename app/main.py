@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import (chat, checks, db, find, forecast, matching, replenish, status, stock, transfers,
+from . import (checks, db, find, forecast, matching, replenish, status, stock, transfers,
                vision)
 from .config import ROOT, Config, get_config
 from .seed import seed
@@ -147,9 +147,7 @@ async def announce_changes(request: Request, call_next):
     """Tell open pages to reload their data after any successful change."""
     response = await call_next(request)
     if request.method == "POST" and response.status_code < 300:
-        if request.url.path == "/api/chat":
-            pass  # asking changes nothing
-        elif request.url.path == "/api/metrics":
+        if request.url.path == "/api/metrics":
             await hub.send({"metrics": True})  # only the Metrics page redraws
         else:
             await hub.announce()
@@ -253,31 +251,6 @@ def state(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
             "pharmacy_cover": forecast.pharmacy_cover(conn, cfg, now),
             "expiry_moves": replenish.expiry_moves(conn, cfg, now),
             "escalations": replenish.plan(conn, cfg, now)[1]}
-
-
-class Turn(BaseModel):
-    role: Literal["user", "assistant"]
-    text: str = Field(max_length=2000)
-
-
-class Question(BaseModel):
-    question: str = Field(min_length=1, max_length=500)
-    history: list[Turn] = Field([], max_length=6)
-
-
-@app.get("/api/chat")
-def chat_status():
-    return {"configured": chat.configured()}
-
-
-@app.post("/api/chat")
-async def ask(body: Question, conn=Depends(get_conn), cfg: Config = Depends(get_config)):
-    try:
-        data = body.model_dump()
-        return {"answer": await chat.answer(data["question"], data["history"],
-                                            state(conn, cfg))}
-    except chat.Unavailable as exc:
-        raise HTTPException(exc.status, str(exc)) from exc
 
 
 @app.get("/api/find")

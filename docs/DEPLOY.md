@@ -15,12 +15,6 @@ The container files have **not been built or tested**: Docker was not available 
 
 Any other host that runs a Dockerfile works; set `TROLI_RECORD_METRICS=1`.
 
-## Chat bubble
-- Set `CODEBUDDY_API_KEY` in the host's settings, never in the repository. Leave it unset to turn chat off.
-- It starts a separate engine process for each question. Its memory use is **not measured**; if it
-  and OCR together exceed the plan's memory, the whole server can restart and lose the demo data.
-- Anyone with the URL can use it, and your credits.
-
 ## Warnings
 - **No logins** (spec section 0). Anyone who has the URL can change or reset the demo and upload photos.
   Share it only with testers and judges, and stop the service afterwards.

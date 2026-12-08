@@ -52,24 +52,6 @@ wheels = [
 ]
 
 [[package]]
-name = "codebuddy-agent-sdk"
-version = "0.3.310"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "anyio" },
-    { name = "typing-extensions" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/91/46/a756fdb087538486a06d76d39babc9b8c4b44445b168b06ed4435fc6fcbd/codebuddy_agent_sdk-0.3.310-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:e4cddf73d649e0f033674fd76de4beff9166956cbe4694874363546a131a0c9b", size = 65634629, upload-time = "2026-12-07T10:59:22.884Z" },
-    { url = "https://files.pythonhosted.org/packages/b3/aa/cc8d6db7ff7eb7fd26cd834b7e21d62121f28a2d36f3e5611ce1818492c2/codebuddy_agent_sdk-0.3.310-py3-none-macosx_11_0_arm64.whl", hash = "sha256:e24177711585b7d731297c7fdb610295078167397b70f94b98e87f4b0231695a", size = 62970109, upload-time = "2026-12-07T10:59:41.952Z" },
-    { url = "https://files.pythonhosted.org/packages/9d/53/6f891f491987e0976079b013913a4bfba52d4171685bf7d626f7bc8a0a16/codebuddy_agent_sdk-0.3.310-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:e8d456f7ecc0d90cecba8d48837cb5fa5f01c1755b87760a1b313d03764e5386", size = 72637577, upload-time = "2026-12-07T11:00:02.793Z" },
-    { url = "https://files.pythonhosted.org/packages/3a/e9/d6fb062221de51593ab315580adc4efded0afbdced96ce8e969af01a06e9/codebuddy_agent_sdk-0.3.310-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:983620e4167635e6e92930255efac02c37e28299444fc06139f7f2440ccd1bb7", size = 72883082, upload-time = "2026-12-07T11:00:24.711Z" },
-    { url = "https://files.pythonhosted.org/packages/25/b8/310a71c249b25d2c871dfa07cfde4ab089a65b3da304b6308720a8033580/codebuddy_agent_sdk-0.3.310-py3-none-musllinux_1_1_aarch64.whl", hash = "sha256:b129063f245ed4c10ed70387136388901c5cbb0d5aac476b8524bf75f98f7413", size = 68854958, upload-time = "2026-12-07T11:00:44.772Z" },
-    { url = "https://files.pythonhosted.org/packages/0c/6c/9bfb682c687d42b1d3a26e743b2255dc3892e4eb251d374774e2501d092d/codebuddy_agent_sdk-0.3.310-py3-none-musllinux_1_1_x86_64.whl", hash = "sha256:f9d1dd1fc9821baebd8378dcb5e793e820223b6782da42d062c6709444092562", size = 69325022, upload-time = "2026-12-07T11:01:04.946Z" },
-    { url = "https://files.pythonhosted.org/packages/c5/55/8bba0ed7ea8ae2cdc8a25a9a8a42e140a30372ab8052e8c6e44f3117f8ca/codebuddy_agent_sdk-0.3.310-py3-none-win_amd64.whl", hash = "sha256:c8cde57c73ac7a233aa17ee9cc828beb9f38c798179d96b8210acee559fe52f3", size = 76721393, upload-time = "2026-12-07T11:01:26.306Z" },
-]
-
-[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -502,7 +484,6 @@ name = "trolisiaga"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "codebuddy-agent-sdk" },
     { name = "fastapi" },
     { name = "pillow" },
     { name = "python-multipart" },
@@ -519,7 +500,6 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "codebuddy-agent-sdk", specifier = ">=0.3.310" },
     { name = "fastapi" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "python-multipart", specifier = ">=0.0.34" },

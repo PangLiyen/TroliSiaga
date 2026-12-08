@@ -9,6 +9,3 @@ services:
     envVars:
       - key: TROLI_RECORD_METRICS
         value: "1"
-      # Chat bubble. Enter the key in Render's dashboard, never in this file.
-      - key: CODEBUDDY_API_KEY
-        sync: false
