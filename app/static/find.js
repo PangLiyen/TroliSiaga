@@ -1,7 +1,36 @@
 "use strict";
 const params = new URLSearchParams(location.search);
 const query = params.get("q") || "";
-document.querySelector("header input[name=q]").value = query;
+const searchBox = document.querySelector("header input[name=q]");
+searchBox.value = query;
+
+// The picker is a shortcut for someone who cannot recall a name. It never replaces
+// typing, and it never decides which item is the match: choosing one searches for its
+// exact name, so results and look-alike grouping come from the same place as before.
+let pickerOpen = false;
+searchBox.addEventListener("focus", () => {
+  if (!pickerOpen && !searchBox.value.trim()) { pickerOpen = true; act(render); }
+});
+// A search submitted from the header reloads the page, so closing on input is enough.
+searchBox.addEventListener("input", () => {
+  const open = !searchBox.value.trim();
+  if (open !== pickerOpen) { pickerOpen = open; act(render); }
+});
+
+function itemPicker(items) {
+  return el("section", { class: "panel" }, el("h2", {}, "Choose an item"),
+    el("p", { class: "muted" }, "Or type a name above. A name you cannot quite recall still finds its results."),
+    table(["Item", "Strength", "Drawer", "Needed"], Object.values(items).map((v) => [
+      el("button", { class: "pick", onclick: () => chooseItem(v) }, v.name),
+      v.strength, v.drawer, v.required,
+    ]), "No items are configured."));
+}
+
+function chooseItem(item) {
+  // Set before navigating, so a late focus event cannot reopen the picker.
+  pickerOpen = false;
+  location.assign("/find?q=" + encodeURIComponent(item.name));
+}
 
 async function render() {
   const s = await loadState();
@@ -37,7 +66,8 @@ async function render() {
   const content = document.getElementById("content");
   content.replaceChildren(
     el("label", {}, "I am at ", picker),
-    !query ? el("p", {}, "Type an item name in the search box above.")
+    !query ? (pickerOpen ? itemPicker(s.items)
+      : el("p", {}, "Type an item name in the search box above. Tap the box to see every item."))
       : groups.length ? el("div", {}, groups) : el("p", {}, "No item on the list matches “" + query + "”."),
     openTrace.key ? tracePanel() : "");  // replaceChildren would print null as text
 }

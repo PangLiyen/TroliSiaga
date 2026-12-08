@@ -21,6 +21,38 @@ def test_pages_serve(client):
         assert client.get(f"/{page}").status_code == 200
 
 
+def test_find_page_offers_the_item_list_without_replacing_the_search(client):
+    """A picker helps a nurse who cannot recall a name; typing must still work.
+
+    The list is built from /api/state, so it cannot drift from config.yaml. Search and
+    the separate grouping for look-alike names stay as they are.
+    """
+    page = client.get("/find").text
+    assert "find.js" in page
+    assert 'name="q"' in page  # the typo-tolerant search box is still the way in
+
+    script = client.get("/static/find.js").text
+    assert "itemPicker" in script  # the popup exists
+    assert "s.items" in script  # fed from state, not a second hard-coded list
+    assert "/api/find?q=" in script  # searching is unchanged
+    # Choosing an item goes through the same search, so grouping is not bypassed.
+    assert '"/find?q="' in script
+
+
+def test_every_item_in_the_picker_can_be_found_by_its_own_name(client):
+    """Picking an item must lead to results, never to "No item on the list matches".
+
+    The picker sends the item's name. Each name therefore has to match itself.
+    """
+    items = client.get("/api/state").json()["items"]
+    assert items, "the picker would be empty"
+    for key, item in items.items():
+        groups = client.get("/api/find", params={"q": item["name"]}).json()["groups"]
+        assert groups, f"picking {item['name']} would find nothing"
+        assert groups[0]["item"] == key, f"{item['name']} matched {groups[0]['item']} first"
+        assert groups[0]["exact"], f"{item['name']} did not match exactly"
+
+
 def test_state_use_and_transfer(client):
     state = client.get("/api/state").json()
     assert state["locations"]["ICU"]["stale"] and not state["locations"]["ED"]["stale"]

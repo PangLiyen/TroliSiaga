@@ -94,6 +94,9 @@ figure.hours { margin: 0; }
 .axis { display: flex; justify-content: space-between; font-size: 0.75rem; }
 summary { cursor: pointer; padding: 0.4rem 0; color: var(--accent); }
 
+/* Choosing an item: a button per row, sized for a thumb on a phone. */
+button.pick { min-height: 2.2rem; padding: 0.3rem 0.7rem; font-size: 0.9rem; }
+
 .stats.three { grid-template-columns: repeat(3, 1fr); }
 .stats.three strong { font-size: 1.25rem; }
 .scroll { overflow-x: auto; }
