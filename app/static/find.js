@@ -39,7 +39,7 @@ async function render() {
     el("label", {}, "I am at ", picker),
     !query ? el("p", {}, "Type an item name in the search box above.")
       : groups.length ? el("div", {}, groups) : el("p", {}, "No item on the list matches “" + query + "”."),
-    openTrace.key ? tracePanel() : null);
+    openTrace.key ? tracePanel() : "");  // replaceChildren would print null as text
 }
 
 // --- trace one lot ------------------------------------------------------------
