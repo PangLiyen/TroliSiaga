@@ -1,7 +1,12 @@
 <div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/trolisiaga-wordmark-dark.png" />
+    <img src="docs/brand/trolisiaga-wordmark-light.png" alt="TroliSiaga" width="520" />
+  </picture>
   <h1>TroliSiaga</h1>
   <p><strong>Every emergency trolley ready, and proof of when it was last checked</strong></p>
   <p>
+    <a href="https://trolisiaga.vercel.app"><img src="https://img.shields.io/badge/Live-trolisiaga.vercel.app-0B6E6B?style=flat-square" alt="Live: trolisiaga.vercel.app" /></a>
     <img src="https://img.shields.io/badge/Event-AI_NXT_2026_Track_03-6741D9?style=flat-square" alt="Event: AI NXT 2026, Track 03" />
     <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square" alt="Python 3.12" />
     <img src="https://img.shields.io/badge/Server-FastAPI-009688?style=flat-square" alt="Server: FastAPI" />
@@ -13,7 +18,8 @@
     <a href="#architecture--workflow">Architecture</a> &middot;
     <a href="#live-deployment">Live deployment</a> &middot;
     <a href="#quick-start">Run it</a> &middot;
-    <a href="docs/build-spec.md">Specification</a>
+    <a href="docs/build-spec.md">Specification</a> &middot;
+    <a href="docs/AI_TOOLS.md">AI tools</a>
   </p>
   <p><sub>Prototype using prop labels. Not a clinical system. No real drugs, no patient data. Seeded demo data is labelled "simulated".</sub></p>
 </div>
@@ -115,14 +121,17 @@ sequenceDiagram
 
 ## Core stack
 
-| Part | What TroliSiaga uses it for |
-| --- | --- |
-| **RapidOCR** | Deep-learning label reading, on the server, with no API key |
-| **OpenCV ArUco** | The printed marker that identifies each drawer |
-| **Poisson forecast** | Shortage and expiry risk from the usage log. A statistical method, not a trained model |
-| **FastAPI and WebSockets** | The API, the pages and live updates |
-| **SQLite** | Batches, transfers, checks, timings and an append-only event log |
-| **Plain HTML and JavaScript** | Six pages, with no native app to install |
+| | Part | What TroliSiaga uses it for |
+| :---: | --- | --- |
+| <img src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white" alt="" /> | **Python 3.12**, managed with uv | The server, forecast and scripts |
+| <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="" /> | **FastAPI and WebSockets** | The API, the pages and live updates |
+| <img src="https://img.shields.io/badge/RapidOCR-005CED?style=flat-square&logo=onnx&logoColor=white" alt="" /> | **RapidOCR** (ONNX Runtime) | Deep-learning label reading, on the server, with no API key |
+| <img src="https://img.shields.io/badge/OpenCV-5C3EE8?style=flat-square&logo=opencv&logoColor=white" alt="" /> | **OpenCV ArUco** | The printed marker that identifies each drawer |
+| <img src="https://img.shields.io/badge/Poisson-6741D9?style=flat-square" alt="" /> | **Poisson forecast** | Shortage and expiry risk from the usage log. A statistical method, not a trained model |
+| <img src="https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="" /> | **SQLite** | Batches, transfers, checks, timings and an append-only event log |
+| <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black" alt="" /> | **Plain HTML and JavaScript** | Six pages, with no native app to install |
+| <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white" alt="" /> | **Docker and Vercel** | The hosted container |
+| <img src="https://img.shields.io/badge/pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white" alt="" /> | **pytest and GitHub Actions** | Automated tests |
 
 Name matching, date parsing, status and routing are ordinary code, not AI.
 
@@ -183,7 +192,7 @@ Pushing to GitHub does not update the live site: run `make deploy`. Other hostin
 | `config.yaml` | Items, locations, walking times and thresholds |
 | `scripts/` | Prop labels, demo samples, gateway simulator, reading accuracy and browser checks |
 | `tests/` | Automated tests |
-| `docs/` | Specification, checklist, hosting, 5G and AI tool notes |
+| `docs/` | Specification, checklist, hosting, 5G and AI tool notes, logo and evidence |
 | `Makefile`, `.github/` | Command shortcuts and the test workflow |
 | `Dockerfile`, `fly.toml`, `render.yaml`, `vercel.json` | Deployment |
 
@@ -259,3 +268,5 @@ None of these is built.
 - [Hosting and collecting timings](docs/DEPLOY.md)
 - [5G measurements, live demo and roadmap](docs/5G.md)
 - [AI tools: usage log and shift report](docs/AI_TOOLS.md)
+
+<sub>Third-party logos belong to their owners and only show which tools TroliSiaga uses.</sub>

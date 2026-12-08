@@ -10,7 +10,7 @@ body { font-family: system-ui, sans-serif; margin: 0; color: var(--ink); backgro
 .banner { margin: 0; padding: 0.3rem 1rem; font-size: 0.8rem; text-align: center; background: #fff3cd; color: #533f03; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.6rem 1rem;
   background: var(--surface); border-bottom: 1px solid var(--line); }
-.brand { font-weight: 700; font-size: 1.1rem; color: var(--accent); text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 700; font-size: 1.1rem; color: var(--accent); text-decoration: none; }
 nav { display: flex; gap: 0.25rem; overflow-x: auto; margin-right: auto; max-width: 100%; }
 nav a { padding: 0.45rem 0.75rem; border-radius: 999px; color: var(--ink); text-decoration: none; white-space: nowrap; }
 nav a:hover { background: var(--accent-soft); }

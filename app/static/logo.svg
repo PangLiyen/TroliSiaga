@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024" role="img" aria-label="TroliSiaga logo">
+  <rect width="512" height="512" rx="112" fill="#0b6e6b"/>
+  <!-- trolley: handle, cabinet, three drawers, wheels -->
+  <path d="M118 176H86a18 18 0 0 0-18 18v58" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round"/>
+  <rect x="118" y="146" width="260" height="248" rx="30" fill="#fff"/>
+  <g fill="#e0f1f0">
+    <rect x="144" y="176" width="208" height="54" rx="12"/>
+    <rect x="144" y="244" width="208" height="54" rx="12"/>
+    <rect x="144" y="312" width="208" height="54" rx="12"/>
+  </g>
+  <g stroke="#0b6e6b" stroke-width="14" stroke-linecap="round">
+    <path d="M222 203h52M222 271h52M222 339h52"/>
+  </g>
+  <g fill="#fff"><circle cx="164" cy="428" r="27"/><circle cx="332" cy="428" r="27"/></g>
+  <!-- checked and signed off -->
+  <circle cx="380" cy="140" r="78" fill="#2fbf71" stroke="#0b6e6b" stroke-width="18"/>
+  <path d="M345 142l25 25 46-50" fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
