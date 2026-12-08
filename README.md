@@ -232,3 +232,5 @@ None of these is built.
 - [Build specification](docs/build-spec.md)
 - [Checklist: what is done and what is left](docs/CHECKLIST.md)
 - [Hosting and collecting timings](docs/DEPLOY.md)
+- [5G measurements, live demo and roadmap](docs/5G.md)
+- [AI tools: usage log and shift report](docs/AI_TOOLS.md)
