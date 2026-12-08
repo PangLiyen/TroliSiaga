@@ -9,7 +9,15 @@ Fly.io builds it on deploy.
 - Long-lived WebSockets, so not a serverless platform
 - Enough memory for OCR (~700 MB peak measured on a Mac; 1 GB allocated)
 
-## Fly.io (primary)
+## Vercel (container runtime, Beta)
+
+Uses `Dockerfile.vercel` and `vercel.json` (Singapore). Set `PORT=8000` in the project settings.
+It does **not** meet the "one instance" requirement above:
+- Instances start and stop on demand. Each has its own database, seeded at start, so changes and
+  timings can disappear, and two devices may see different data.
+- Uploads over 4.5 MB are refused. The live camera sends smaller photos than the phone's camera app.
+
+## Fly.io
 
 `fly.toml` is included. It sets 1 GB memory, `TROLI_RECORD_METRICS=1`, and an always-on machine.
 
