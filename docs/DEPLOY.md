@@ -11,17 +11,12 @@ Fly.io builds it on deploy.
 
 ## Fly.io (primary)
 
-`fly.toml` is included. It sets 1 GB memory, a persistent volume at `/srv/data`
-for SQLite, `TROLI_RECORD_METRICS=1`, and one always-on machine.
+`fly.toml` is included. It sets 1 GB memory, `TROLI_RECORD_METRICS=1`, and an always-on machine.
 
 1. Install the Fly.io CLI: `curl -L https://fly.io/install.sh | sh`
 2. Log in: `flyctl auth login`
-3. Create the app and volume (run once):
-   ```sh
-   flyctl apps create trolisiaga
-   flyctl volumes create troli_data --region sin --size 1
-   ```
-4. Deploy: `flyctl deploy`
+3. Create the app (once, if it does not exist): `flyctl apps create trolisiaga`
+4. Deploy one machine only: `flyctl deploy --ha=false`
 5. Open `https://trolisiaga.fly.dev/dashboard` and press **Reset demo**.
 
 If `trolisiaga` is taken, use a different name in `fly.toml` and the URL changes
@@ -40,9 +35,8 @@ Any other host that runs a Dockerfile works; set `TROLI_RECORD_METRICS=1`.
 ## Warnings
 - **No logins** (spec section 0). Anyone who has the URL can change or reset the demo and upload photos.
   Share it only with testers and judges, and stop the service afterwards.
-- The disk is temporary on Render. A redeploy or restart loses the demo data **and the timings**:
+- The disk is temporary. A redeploy or restart loses the demo data **and the timings**:
   save `/api/metrics` after each measuring session.
-- Fly.io keeps the SQLite volume across restarts, but a volume destroy loses it. Save timings anyway.
 
 ## Collecting timings
 1. On each phone pick **Network** in the header (5G, 4G or Wi-Fi) to match what it is really using.

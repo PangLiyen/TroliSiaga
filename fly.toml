@@ -17,10 +17,5 @@ primary_region = "sin"
   cpu_kind = "shared"
   cpus = 1
 
-# SQLite lives here so it survives restarts.
-[mounts]
-  source = "troli_data"
-  destination = "/srv/data"
-
 [env]
   TROLI_RECORD_METRICS = "1"
