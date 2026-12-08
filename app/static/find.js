@@ -147,20 +147,34 @@ function placePicker() {
   // Picking up usually takes two or three rows. Below that it is the first row and part of
   // the second, and opening upward shows more of the list.
   const enoughToRead = 96;
-  const openUpward = spaceBelow < enoughToRead && spaceAbove > (spaceBelow + enoughToRead);
-  // The stylesheet allows for the row's height and the gap by clipping from the bottom
-  // edge of the holder. Taking the whole gap away here as well would cut off that last
-  // row, which is usually the one being looked for.
-  const room = Math.max(enoughToRead, openUpward ? spaceAbove : spaceBelow) + gap;
+  // Upward only when it is genuinely roomier, not merely when below is tight: at the top of
+  // the screen there may be nothing above either, and then below is still the better bet.
+  const openUpward = spaceBelow < enoughToRead && spaceAbove > spaceBelow;
+  // The room is what was actually measured, and nothing is added to it. The gap is already
+  // one of the ends -- `top` sits a gap below the box -- so the height left under that edge
+  // is spaceBelow itself. Adding the gap back put the list that far past the bottom of the
+  // screen: 6px, the last row's lower edge.
+  //
+  // A minimum is not applied either. Space that does not exist cannot be granted: on a very
+  // short viewport a floor of enoughToRead made the list 96px tall where 31px was free, and
+  // 65px of it hung off the screen. The list scrolls instead, which is the honest answer to
+  // a small screen.
+  const room = Math.max(0, openUpward ? spaceAbove : spaceBelow);
 
   // Written in one go: setting the parts separately leaves a stale value behind for
-  // whichever axis this call does not name.
+  // whichever axis this call does not name. The margin is named for the same reason it
+  // has to be cleared: the stylesheet's `margin-top: 0.35rem` is there for the moment
+  // before this runs, but `top` is already set from the gap that margin was covering, so
+  // leaving it in place pushes the list down by its height and cuts that much off the
+  // bottom. On an iPhone with the keyboard up that was the last row.
   pickerHolder.classList.toggle("up", openUpward);
   pickerHolder.style.cssText = openUpward
     ? "position: fixed; top: auto; bottom: " + Math.round(screenHeight - (box.top - screenTop) + gap) +
-      "px; max-height: " + Math.round(room) + "px; left: " + Math.round(box.left) + "px; width: " + Math.round(box.width) + "px;"
+      "px; max-height: " + Math.round(room) + "px; left: " + Math.round(box.left) + "px; width: " +
+      Math.round(box.width) + "px; margin: 0;"
     : "position: fixed; top: " + Math.round(box.bottom - screenTop + gap) + "px; bottom: auto; max-height: " +
-      Math.round(room) + "px; left: " + Math.round(box.left) + "px; width: " + Math.round(box.width) + "px;";
+      Math.round(room) + "px; left: " + Math.round(box.left) + "px; width: " +
+      Math.round(box.width) + "px; margin: 0;";
 }
 
 async function refresh() {

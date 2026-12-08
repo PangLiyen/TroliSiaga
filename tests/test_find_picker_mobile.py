@@ -26,12 +26,23 @@ def client(tmp_path, monkeypatch):
         yield test_client
 
 
-def body_of(script, start_marker, lines=14):
-    """The function that starts at start_marker, so a name in an unrelated comment fails."""
+def body_of(script, start_marker, lines=None):
+    """The function that starts at start_marker, so a name in an unrelated comment fails.
+
+    The body is taken up to the line that closes it, not a fixed number of lines: a
+    function that grew by a comment should not silently fall outside the window and make
+    its own test pass by looking at nothing. `lines` still caps it, for safety.
+    """
     lines_ = script.splitlines()
     start = next((i for i, line in enumerate(lines_) if start_marker in line), None)
     assert start is not None, f"{start_marker} is missing from find.js"
-    return "\n".join(lines_[start:start + lines])
+    end = start + 1
+    while end < len(lines_) and lines_[end] != "}":
+        end += 1
+    end = min(len(lines_), end + 1)
+    if lines is not None:
+        end = min(end, start + lines)
+    return "\n".join(lines_[start:end])
 
 
 def test_picker_is_measured_against_the_visual_viewport(client):
@@ -45,7 +56,7 @@ def test_picker_is_measured_against_the_visual_viewport(client):
     assert "visualViewport" in script, "the picker is not measured against the visual viewport"
     assert "getBoundingClientRect" in script, "the search box was not measured where it is on screen"
 
-    measure = body_of(script, "function placePicker", lines=30)
+    measure = body_of(script, "function placePicker")
     assert "visualViewport" in measure, "placePicker ignores the keyboard"
     assert "getBoundingClientRect" in measure, "placePicker does not measure the field"
 
@@ -59,7 +70,7 @@ def test_picker_opens_upward_when_there_is_no_room_below(client):
     script = client.get("/static/find.js").text
     assert "openUpward" in script or "open_upward" in script, "the picker never opens upward"
 
-    measure = body_of(script, "function placePicker", lines=30)
+    measure = body_of(script, "function placePicker")
     # Both gaps are computed from the measured field, and the larger one wins.
     assert ("top - " in measure) or ("spaceAbove" in measure) or ("above" in measure), \
         "the space above the field is never worked out"
@@ -84,7 +95,7 @@ def test_picker_repositions_when_the_visual_viewport_changes(client):
     assert 'visualViewport.addEventListener("scroll"' in script or \
         "visualViewport.addEventListener('scroll'" in script, "a viewport scroll does not reposition"
 
-    place = body_of(script, "function placePicker", lines=30)
+    place = body_of(script, "function placePicker")
     # Only an open list is re-placed; a closed one must not be pulled back on screen.
     assert "pickerOpen" in place, "placePicker would place a closed list too"
 
@@ -100,3 +111,45 @@ def test_search_box_is_16px_so_ios_does_not_zoom(client):
     rules = [line for line in style.splitlines() if "16px" in line]
     assert rules, "nothing in the stylesheet is set to 16px"
     assert any("input" in line for line in rules), "the search input is still under 16px"
+
+
+def test_picker_does_not_inherit_the_stylesheet_margin_when_placed(client):
+    """The height is set from the measured gap, so the stylesheet's margin has to go.
+
+    The stylesheet keeps `margin-top: 0.35rem` so the list is not flush with the box before
+    the script runs. But placePicker sets `top` from the very gap that margin already covers,
+    and `max-height` to the space that is left. A margin still in effect is therefore added
+    on top of both: the list starts lower than the target and ends below it by exactly the
+    margin's height, which is the last row of the list cut off at the bottom of the screen.
+    Measured at 390x844 with a 508px visual viewport: 12px of the list sat under the edge.
+
+    The parts are written in one cssText for this reason, so the margin must be named there.
+    """
+    script = client.get("/static/find.js").text
+    place = body_of(script, "function placePicker")
+    assert "cssText" in script, "the placement is written piecemeal, leaving stale parts behind"
+    assert "margin" in place, \
+        "placePicker does not clear the stylesheet margin, so the list hangs past the gap it was given"
+
+
+def test_picker_height_is_only_the_space_that_exists(client):
+    """The height must come from the measurement alone, never raised to a comfortable size.
+
+    Two ways of getting this wrong both put the list off the bottom of the screen. Adding
+    the gap back to the measured space counted the same 6px twice. And a floor -- "at least
+    enoughToRead tall" -- grants space that is not there: on a 150px viewport, 31px of room
+    became a 96px list, 65px of it below the screen.
+
+    Neither is visible in a passing browser run, because both only show up when the viewport
+    is small enough to be tight. So the height expression is checked directly: the measured
+    space is used as it is.
+    """
+    script = client.get("/static/find.js").text
+    place = body_of(script, "function placePicker")
+
+    room_line = next((line for line in place.splitlines() if "const room" in line), None)
+    assert room_line is not None, "placePicker no longer works out a room to fill"
+    assert "enoughToRead" not in room_line, \
+        "the height is floored at a comfortable size, so it overflows a short viewport"
+    assert "+ gap" not in room_line, \
+        "the gap is added to the measured space after it was already subtracted"
