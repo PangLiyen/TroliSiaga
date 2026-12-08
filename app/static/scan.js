@@ -35,15 +35,35 @@ let last = null; // timings of the latest photo from this device
 const video = el("video", { autoplay: true, playsinline: true });
 video.muted = true;
 const viewfinder = el("div", { class: "viewfinder", hidden: true }, video);
-const openButton = el("button", { class: "primary", onclick: () => act(openCamera) }, "Open live camera");
-const captureButton = el("button", { class: "primary", hidden: true, onclick: () => act(capture) }, "Capture and read");
+// One tap: open the camera, then take the photo once there is a picture to take.
+const captureButton = el("button", { class: "primary", onclick: () => act(cameraAndCapture) }, "Scan the drawer");
 const closeButton = el("button", { hidden: true, onclick: () => closeCamera() }, "Close camera");
 
 function cameraControls() {
-  viewfinder.hidden = captureButton.hidden = closeButton.hidden = !stream;
-  openButton.hidden = !!stream;
+  viewfinder.hidden = closeButton.hidden = !stream;
   captureButton.disabled = busy;
-  captureButton.textContent = busy ? "Reading…" : "Capture and read";
+  captureButton.textContent = busy ? "Reading…" : "Scan the drawer";
+}
+
+// A stream that has only just been attached has no frame yet, so drawing from it would
+// send a blank picture. Wait for the first frame, but never wait for ever.
+function firstFrame() {
+  if (video.videoWidth) return Promise.resolve();
+  return new Promise((done, fail) => {
+    let timer = null;
+    const ready = () => { if (timer) clearTimeout(timer); done(); };
+    video.addEventListener("loadedmetadata", ready, { once: true });
+    timer = setTimeout(() => {
+      video.removeEventListener("loadedmetadata", ready);
+      fail(new Error("The camera started but sent no picture. Try again, or use a photo."));
+    }, 8000);
+  });
+}
+
+async function cameraAndCapture() {
+  if (!stream) await openCamera();
+  await firstFrame();
+  await capture();
 }
 
 async function openCamera() {
@@ -54,8 +74,11 @@ async function openCamera() {
     stream = await navigator.mediaDevices.getUserMedia({ audio: false,
       video: { facingMode: { ideal: "environment" }, width: { ideal: 2560 }, height: { ideal: 1440 } } });
   } catch (error) {
-    throw new Error(error.name === "NotAllowedError" ? "Camera permission was refused. Allow it in the browser, or use a photo."
-      : "No camera could be opened. Use a photo instead.");
+    stream = null;
+    cameraControls();
+    throw new Error(error.name === "NotAllowedError" ? "Camera permission was refused. Allow it in the browser, or use a photo from the camera app below."
+      : error.name === "NotFoundError" ? "This device has no camera. Use a photo from the camera app below."
+      : "No camera could be opened. Use a photo from the camera app below.");
   }
   video.srcObject = stream;
   cameraControls();
@@ -324,7 +347,7 @@ content.replaceChildren(
   panel("2 · Photograph the drawer",
     el("p", { class: "muted" }, "Whole drawer, with its marker, labels upright. The photo is discarded after reading."),
     liveLine, viewfinder,
-    el("div", { class: "actions" }, openButton, captureButton, closeButton,
+    el("div", { class: "actions" }, captureButton, closeButton,
       el("label", { class: "button" }, "Photo from camera app or file", photoInput),
       el("button", { onclick: () => act(byHand) }, "Enter by hand"))),
   scanBox, trolleyBox, timingBox);

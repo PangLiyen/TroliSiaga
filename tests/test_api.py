@@ -53,6 +53,27 @@ def test_every_item_in_the_picker_can_be_found_by_its_own_name(client):
         assert groups[0]["exact"], f"{item['name']} did not match exactly"
 
 
+def test_scan_page_needs_one_tap_for_the_camera_and_still_asks_to_confirm(client):
+    """One tap opens the camera and captures. Confirmation is still a separate, later step.
+
+    Live capture waits for a real frame before drawing it, because a stream that has
+    not started yet has no picture to send. Nothing streams: one still is uploaded.
+    """
+    script = client.get("/static/scan.js").text
+    # One button for the camera, not two.
+    assert "Open live camera" not in script
+    assert "Scan the drawer" in script
+    # It waits for the picture rather than capturing an empty frame.
+    assert "loadedmetadata" in script or "canplay" in script
+    # A refused or unsupported camera explains itself and leaves the photo route open.
+    assert "NotAllowedError" in script
+    assert "Photo from camera app or file" in script
+    # Confirmation still exists and is still a separate action (spec section 4).
+    assert "Confirm and save" in script
+    # No video leaves the device.
+    assert "MediaRecorder" not in script
+
+
 def test_state_use_and_transfer(client):
     state = client.get("/api/state").json()
     assert state["locations"]["ICU"]["stale"] and not state["locations"]["ED"]["stale"]
