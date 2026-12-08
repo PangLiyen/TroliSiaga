@@ -93,6 +93,17 @@ def test_lot_lookup_ignores_case_and_spacing(conn, cfg):
         assert types(trace.history(conn, cfg, "adrenaline", query, NOW)) == ["received"]
 
 
+def test_stored_lot_with_spacing_is_found_by_a_clean_query(conn, cfg):
+    """Not every writer normalises the lot, so stored values must be normalised too."""
+    put(conn, cfg, "PHARM", 5, lot="AB777")
+    stock.log_event(conn, now=NOW, type="used", item="adrenaline", lot="  ab777  ", qty=1,
+                    who="t", source="PHARM")
+    history = trace.history(conn, cfg, "adrenaline", "AB777", NOW)
+    assert types(history) == ["received", "used"]
+    # And the query finds it whichever way it is typed.
+    assert types(trace.history(conn, cfg, "adrenaline", " ab777 ", NOW)) == ["received", "used"]
+
+
 def test_a_lot_less_item_is_not_traced_as_lot_none(conn, cfg):
     """Seeded usage has no lot. Tracing must never return every lot-less event."""
     seed(conn, cfg, NOW)
@@ -163,6 +174,73 @@ def test_trace_flags_lot_held_for_a_transfer(conn, cfg):
     assert holder["held_for_transfer"] is True
 
 
+# --- how a completed transfer is counted --------------------------------------
+
+def test_completed_transfer_counts_as_moved_once(conn, cfg):
+    """picked + dispatched + arrived is one movement of the same units, not three."""
+    put(conn, cfg, "PHARM", 6)
+    send(conn, cfg, 4, now=NOW + timedelta(minutes=5))
+    transfers.confirm_arrival(conn, cfg, destination="ED", drawer="1",
+                              seen={("adrenaline", "AB777"): 4},
+                              who="N", now=NOW + timedelta(minutes=10))
+
+    history = trace.history(conn, cfg, "adrenaline", "AB777", NOW + timedelta(hours=1))
+    assert history["history"]["moved"] == 4  # the four units, once
+    # All three steps stay visible in the timeline.
+    assert types(history) == ["received", "picked", "dispatched", "arrived"]
+
+
+def test_dispatched_but_not_arrived_is_in_transit_not_moved(conn, cfg):
+    put(conn, cfg, "PHARM", 6)
+    send(conn, cfg, 4, now=NOW + timedelta(minutes=5))
+
+    history = trace.history(conn, cfg, "adrenaline", "AB777", NOW + timedelta(minutes=10))
+    assert history["history"]["moved"] == 0  # no arrival yet
+    # Four, not eight: the dispatched event and the TRANSIT batch are the same units.
+    assert history["history"]["in_transit"] == 4
+    assert types(history) == ["received", "picked", "dispatched"]
+    assert at(history, "TRANSIT") == 4
+
+
+def test_in_transit_matches_the_units_actually_held_at_transit(conn, cfg):
+    """One figure, one source: what is recorded at TRANSIT, however it got there."""
+    put(conn, cfg, "PHARM", 6)
+    send(conn, cfg, 2, now=NOW + timedelta(minutes=5))
+    send(conn, cfg, 3, now=NOW + timedelta(minutes=8))
+
+    history = trace.history(conn, cfg, "adrenaline", "AB777", NOW + timedelta(minutes=10))
+    assert history["history"]["in_transit"] == at(history, "TRANSIT") == 5
+
+
+def test_consumed_or_removed_counts_what_is_gone_not_what_remains(conn, cfg):
+    """Used and expired units are gone. Nothing in the summary may read as "stock left"."""
+    put(conn, cfg, "PHARM", 3, lot="AB111", days=-1)  # already past its date
+    put(conn, cfg, "PHARM", 6, lot="AB777")
+    stock.record_use(conn, cfg, item="adrenaline", location="PHARM", qty=2, who="N",
+                     now=NOW + timedelta(minutes=5), lot="AB777")
+    expired_id = conn.execute("SELECT id FROM batches WHERE lot='AB111'").fetchone()[0]
+    stock.remove_expired(conn, batch_id=expired_id, who="N", now=NOW + timedelta(minutes=6))
+
+    history = trace.history(conn, cfg, "adrenaline", "AB777", NOW + timedelta(minutes=10))
+    assert history["history"]["used"] == 2
+    assert history["history"]["consumed_or_removed"] == 2  # AB111 is a different lot
+    assert "left" not in history["history"]  # would read as remaining stock
+    # Two gone from this lot, four remaining: separate figures, both true.
+    assert history["current"]["recorded_units"] == 4
+
+
+def test_picked_but_never_sent_is_not_in_transit(conn, cfg):
+    """Picked units stay at the source, held. They are not moving yet."""
+    put(conn, cfg, "PHARM", 6)
+    tid = transfers.request(conn, cfg, source="PHARM", destination="ED",
+                            lines=[{"item": "adrenaline", "qty": 4}], who="t", now=NOW)
+    transfers.pick(conn, cfg, transfer_id=tid, who="t", now=NOW)
+
+    history = trace.history(conn, cfg, "adrenaline", "AB777", NOW)
+    assert history["history"]["moved"] == 0
+    assert history["history"]["in_transit"] == 0
+
+
 def test_seeded_lot_trace_shows_only_its_receipt(conn, cfg):
     """Seeded history carries no lot, so a seeded lot has no usage behind it. Say so."""
     seed(conn, cfg, NOW)
@@ -221,7 +299,8 @@ def test_trace_route_rejects_an_unknown_item(client):
 def test_trace_route_writes_nothing(client):
     before = client.get("/api/state").json()
     lot = next(b["lot"] for b in before["batches"] if b["lot"] and b["location"] == "PHARM")
-    client.get("/api/trace", params={"item": "adrenaline", "lot": lot})
+    response = client.get("/api/trace", params={"item": "adrenaline", "lot": lot})
+    assert response.status_code == 200  # otherwise "nothing was written" proves nothing
     after = client.get("/api/state").json()
     assert [b["qty"] for b in after["batches"]] == [b["qty"] for b in before["batches"]]
     assert len(after["events"]) == len(before["events"])

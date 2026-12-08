@@ -38,6 +38,9 @@ BEGIN SELECT RAISE(ABORT, 'event log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events
 BEGIN SELECT RAISE(ABORT, 'event log is append-only'); END;
 
+-- Tracing one lot reads events by (item, lot). Read-only: an index holds no rows.
+CREATE INDEX IF NOT EXISTS events_item_lot ON events (item, lot);
+
 CREATE TABLE IF NOT EXISTS transfers (
     id INTEGER PRIMARY KEY,
     source TEXT NOT NULL,
