@@ -62,6 +62,15 @@ header + .notice { margin: 0; border-radius: 0; }
 .segmented button { flex: 1; font-weight: 600; }
 .segmented button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 
+/* Trace one lot: a read-only timeline beside the drawer it explains. */
+button.trace { margin-left: 0.3rem; padding: 0.2rem 0.5rem; min-height: 1.9rem; font-size: 0.8rem; }
+.panel.trace { border-left: 5px solid var(--accent); }
+.reconcile { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.9rem;
+  margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+.reconcile h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
+.reconcile > div { background: var(--page); border-radius: 10px; padding: 0.7rem; }
+#message.error, p.error { color: #842029; }
+
 .stats.three { grid-template-columns: repeat(3, 1fr); }
 .stats.three strong { font-size: 1.25rem; }
 .scroll { overflow-x: auto; }

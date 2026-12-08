@@ -15,8 +15,8 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
-from . import (checks, db, find, forecast, matching, replenish, status, stock, transfers,
-               vision)
+from . import (checks, db, find, forecast, matching, replenish, status, stock, trace,
+               transfers, vision)
 from .config import ROOT, Config, get_config
 from .seed import seed
 
@@ -267,6 +267,13 @@ def state(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
 def find_stock(q: str = "", here: str | None = None, conn=Depends(get_conn),
                cfg: Config = Depends(get_config)):
     return {"query": q, "groups": find.find(conn, cfg, q, here, db.utcnow())}
+
+
+@app.get("/api/trace")
+def trace_lot(item: str, lot: str, conn=Depends(get_conn),
+              cfg: Config = Depends(get_config)):
+    """Movement history for one lot. Read-only: it changes no stock and logs nothing."""
+    return trace.history(conn, cfg, item, lot, db.utcnow())
 
 
 class Timing(BaseModel):
