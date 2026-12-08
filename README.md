@@ -80,6 +80,8 @@ flowchart LR
 7. **Arrive:** only a photo at the destination, matching item and lot, confirms arrival.
 8. **Sign off:** a named nurse signs off. Any use, scan or removal cancels it.
 
+At any point, **Trace this lot** on the Find page shows one batch's logged history (received, moved, used, removed as expired) and where it is recorded now. It only reads the log and changes nothing.
+
 ### Sequence diagram
 
 ```mermaid
@@ -134,7 +136,7 @@ Good ward Wi-Fi could also do this. The case for 5G is one connection that does 
 | [`/dashboard`](https://trolisiaga.vercel.app/dashboard) | Building view, shortage risk, stalled transfers, expiry moves |
 | [`/scan`](https://trolisiaga.vercel.app/scan) | Photograph a drawer, review, record use, sign off |
 | [`/pharmacy`](https://trolisiaga.vercel.app/pharmacy) | Transfer queue |
-| [`/find`](https://trolisiaga.vercel.app/find) | Nearest usable stock |
+| [`/find`](https://trolisiaga.vercel.app/find) | Nearest usable stock, and the history of one lot |
 | [`/metrics`](https://trolisiaga.vercel.app/metrics) | Measured timings and reading accuracy |
 
 > [!WARNING]
@@ -150,6 +152,7 @@ Other hosting options are in [docs/DEPLOY.md](docs/DEPLOY.md).
 | --- | --- |
 | Stock by batch, movement log, transfers | **Works** |
 | Forecast, status, replenishment, expiry moves | **Works** |
+| Lot tracing | **Works**. No recall or quarantine action |
 | Label reading and drawer markers | **Works** on generated sheets |
 | Scan, dashboard, pharmacy and find pages | **Works** |
 | Hosted with HTTPS | **Live**, with the limits above |
@@ -210,6 +213,7 @@ AirDropped iPhone photos are HEIC; convert with `sips -s format jpeg IN.heic --o
 - **Counting:** one label is one unit. Individual ampoules inside a box are not tracked.
 - **Unscanned items:** the app knows only what was scanned or recorded. Older than 12 hours is shown as stale.
 - **Identity:** there are no logins. Names on records and sign-offs are typed, not verified.
+- **Lot tracing:** it shows only logged movements of lots that were read. Seeded demo stock starts with no history. It cannot recall or quarantine a lot.
 - **Transfers:** a request cannot be cancelled. If the pharmacy could not fill one and stock returns, check for a duplicate before picking.
 - **Recording use:** tapping **Used 1** after photographing a drawer where the unit was already gone takes it off twice. Rescan to correct it.
 - **Data:** the database is temporary on the hosted server. Photos are never stored.

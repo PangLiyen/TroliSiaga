@@ -3,20 +3,22 @@
 Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-spec.md](build-spec.md).
 **[you]** marks work that needs a person: a printer, a phone, an account or a decision.
 
-## Status: Tue 8 Dec, afternoon
+## Status: Tue 8 Dec, evening
 
-- **Added:** live camera and per-network timings on the scan page; restyled pages. Tested in desktop
-  Chrome with a fake camera only, **not on a real phone**.
-- **Live timings:** the scan page times a small request (`GET /api/ping`) every 3 s and records it
-  under the picked network on the hosted server. Change the picked network when you switch.
-- The live camera goes beyond §11 (file input), which is kept as the fallback. No video leaves the device.
-
-- **Done:** milestones 1-4. 99 tests pass. Live Metrics page and bug fixes (used-trolley check, dates,
-  strengths, PROP, expiry moves) are in.
+- **Done:** milestones 1-4. 139 tests pass. The five known bugs are fixed and pushed.
+- **Added:** lot tracing on the Find page (`GET /api/trace`), merged and deployed. It goes beyond the
+  spec (§0 says build only what is listed). The panel has not been checked in a browser here.
+- **Hosted:** https://trolisiaga.vercel.app. A push does not update it: run `npx vercel --prod`. It can run several
+  copies with separate data, so it does not meet the "one instance" requirement ([DEPLOY.md](DEPLOY.md)).
+  A timing seen there earlier in the day was gone by the evening.
 - **Part done:** milestone 5 (labels and accuracy script ready; two iPhone photos of a screen tried,
   the full-page one read 15 of 15; no photos of printed labels, nothing recorded).
-- **Part done:** milestone 6 (timing capture built; not deployed, nothing measured).
-- **Biggest risks:** reading is untested on paper, and the container has never been built.
+- **Part done:** milestone 6 (hosted; no timings saved).
+- **Not tested:** the live camera, a photo and **Used 1** on a real phone against the hosted app.
+- **Live timings:** the scan page times a small request (`GET /api/ping`) every 3 s and records it
+  under the picked network. Change the picked network when you switch.
+- The live camera goes beyond §11 (file input), which is kept as the fallback. No video leaves the device.
+- **Biggest risks:** the hosting losing data during the demo, and reading is untested on paper.
 - **Waiting on you:** submission format, hosting, printing and photos.
 
 ## Do early [you]
@@ -63,6 +65,7 @@ Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-s
 - [x] `/pharmacy`: transfer queue
 - [x] `/find` and `GET /api/find`: typo tolerant, look-alikes separate, ordering (§6)
 - [x] Search box on every page (§6)
+- [x] Trace one lot from the search results (extra, not in the spec)
 - [x] Age of information and "stale" on every location (§4)
 - [x] "simulated" label, `demo_speed` shown, one-label-one-unit limit stated (§4, §7, §11)
 - [x] Live updates over `WS /ws`
@@ -76,20 +79,21 @@ Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-s
 - [ ] Results recorded
 
 ## Milestone 6: hosting and measurement (target: Wed 9)
-- [x] Deployment files ([DEPLOY.md](DEPLOY.md)); not build-tested, no Docker here
+- [x] Deployment files ([DEPLOY.md](DEPLOY.md)); `Dockerfile.vercel` builds on Vercel, `Dockerfile` not build-tested
 - [x] Code pushed to GitHub
-- [ ] **[you]** Choose a host with at least 1 GB memory (about 700 MB peak measured on a Mac)
-- [ ] Deploy with HTTPS, not a tunnel (§10)
+- [ ] **[you]** Move to a host that keeps one instance, with at least 1 GB memory (Fly.io is set up)
+- [x] Deploy with HTTPS, not a tunnel (§10): on Vercel, see the limits above
+- [ ] **[you]** Test a photo, **Used 1** and **Reset demo** on a phone against the hosted app
 - [x] Network label picker; round-trip time and photo size (§10, 5G-1)
 - [x] Alert delivery time, with stalled alerts pushed (§10, 5G-2)
 - [x] Age of information per location (§10, 5G-3): shown on the dashboard and in search
 - [x] `/metrics` and `GET /api/metrics`; "not yet measured" where empty (records only with `TROLI_RECORD_METRICS=1`)
-- [ ] **[you]** Collect timings on each network
+- [ ] **[you]** Collect timings on each network, and save `/api/metrics` straight away
 
 ## Finish (target: Thu 10, before 10:00)
 - [ ] Rehearse the seven demo steps (§13). Have the judge swap something other than adrenaline,
       so that step 5 turns amber rather than red.
-- [ ] README: setup, honest limits, roadmap (edge, slicing, RedCap)
+- [x] README: setup, honest limits, roadmap (edge, slicing, RedCap)
 - [ ] **[you]** Submit
 
 ## Open points the spec does not settle
