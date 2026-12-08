@@ -9,3 +9,5 @@ data/
 .env
 .vercel
 .env*
+.pt*
+server.log
