@@ -13,6 +13,12 @@ searchBox.value = query;
 // phone screen, which looks like the tap did nothing. It has to hang from a wrapper
 // around the form, not from the header: the header is a tall flex row on a phone, so
 // "top: 100%" from it would still put the list below the fold.
+//
+// Where that wrapper is, though, is not where a phone screen ends. On a phone the header
+// stacks, so the search box sits low, and the keyboard rises over it as soon as the box
+// has focus. A list placed "under the box" by the layout therefore opens behind the keys.
+// So the list is measured against the visual viewport on the device, not the page: the
+// visual viewport is the part of the page the keyboard has not covered.
 let pickerOpen = false;
 const form = searchBox.closest("form");
 const anchor = el("div", { class: "picker-anchor" });
@@ -23,12 +29,6 @@ anchor.append(pickerHolder);
 searchBox.addEventListener("focus", () => {
   if (!searchBox.value.trim()) showPicker(true);
 });
-// Where that wrapper is, though, is not where a phone screen ends. On a phone the header
-// stacks, so the search box sits low, and the keyboard rises over it as soon as the box
-// has focus. A list placed "under the box" by the layout therefore opens behind the keys.
-// So the list is measured against the visual viewport on the device, not the page: the
-// visual viewport is the part of the page the keyboard has not covered.
-//
 // The keyboard takes its time to rise, and it rises over the list. Re-measuring after the
 // fact is what puts the list back on screen under the keys. Reading the field again also
 // catches Safari scrolling it into view above the keyboard.
