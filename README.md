@@ -16,6 +16,21 @@ curl -X POST http://127.0.0.1:8000/api/demo/reset   # seed the simulated startin
 
 Then open http://127.0.0.1:8000. API docs are at `/docs`.
 
+## Chat bubble (optional)
+
+**Ask** on every page answers questions about stock and trolleys using WorkBuddy's agent engine
+(`codebuddy-agent-sdk`). Create an API key at https://www.codebuddy.ai/profile/keys, put
+`CODEBUDDY_API_KEY=...` in `.env` (copy `.env.example`; `.env` is not committed), then run:
+
+```sh
+uv run --env-file .env uvicorn app.main:app --reload
+```
+
+- The agent is given no tools, so it cannot change data. Its answers can still be wrong.
+- The question and stock data are sent to Tencent. Staff names are not included from the data.
+- Limited to one question at a time and 60 an hour. Each question may use account credits.
+- Not yet tried with a real key.
+
 ## Demo
 
 1. `uv run python scripts/make_labels.py`, then print `data/prop-labels.pdf` (pages 1-2: ED drawers; page 3: spares).
