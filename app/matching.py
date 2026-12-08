@@ -4,7 +4,7 @@ Safety rule: when in doubt, leave it unread. A wrong match is far worse than non
 """
 import calendar
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from difflib import SequenceMatcher
 
@@ -35,12 +35,21 @@ DATE_PATTERNS = (  # tried in order; each match is removed before the next
     (re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)"), ("y", "m", "d")),
     (re.compile(r"(?<!\d)(\d{1,2})/(\d{1,2})/(\d{4})(?!\d)"), ("d", "m", "y")),
     (re.compile(r"(?<![\d/])(\d{1,2})/(\d{4})(?!\d)"), ("m", "y")),
-    (re.compile(r"(%s)[A-Z]*[ .\-]*(\d{4})(?!\d)" % "|".join(MONTHS)), ("mon", "y")),
+    (re.compile(r"(?:(?<![A-Z\d])|(?<=EXP))(\d{1,2})(?:ST|ND|RD|TH)?[ .\-/]*(%s)[A-Z]*[ .\-/]*"
+                r"(\d{4})(?!\d)" % "|".join(MONTHS)), ("d", "mon", "y")),
+    # A number just before the month may be a day we failed to read: then do not guess.
+    (re.compile(r"(\d[ .\-/]*)?(%s)[A-Z]*[ .\-]*(\d{4})(?!\d)" % "|".join(MONTHS)),
+     ("unsure", "mon", "y")),
 )
 LOT = re.compile(r"\b(?:LOT|BATCH)(?:\s*NO\b)?\s*[:.#]?\s*([A-Z0-9][A-Z0-9\-]*)")
 STRENGTH = re.compile(
     r"(\d+(?:\.\d+)?)\s*(?:(%)|(MCG|MG|G|MMOL)(?:\s*/\s*(\d+(?:\.\d+)?)?\s*(M[LI1]))?)(?![A-Z])")
-IGNORED = ("PROP", "NOT A MEDICINE", "DEMO", "DRAWER", "MARKER", "TROLISIAGA")
+# 1:1000 or 1 in 10,000: grams per millilitres, so 1:1000 is 1 mg/mL.
+RATIO = re.compile(r"(?<![\d.:])1\s*(?::|IN)\s*(\d{1,3}(?:,\d{3})+|\d+00)(?!\d)")
+IN_MG = {"MCG": 0.001, "MG": 1, "G": 1000}
+HEADER = re.compile(r"NOT\s*A\s*MEDICINE|DRAWER|MARKER|TROLISIAGA")  # the sheet, not a label
+# Whole words only (Propofol is a drug), or PROP run onto the end of another line.
+STAMP = re.compile(r"\bPROP\b|\bDEMO\b|PROP\s*$", re.IGNORECASE)
 MAX_LINES_BELOW = 5  # lot and expiry further than this many name-heights are not attached
 
 
@@ -51,6 +60,8 @@ def parse_dates(text: str) -> list[date]:
     for pattern, parts in DATE_PATTERNS:
         for match in pattern.finditer(rest):
             value = dict(zip(parts, match.groups()))
+            if value.get("unsure"):
+                continue
             year = int(value["y"])
             month = MONTHS[value["mon"]] if "mon" in value else int(value["m"])
             try:
@@ -63,12 +74,19 @@ def parse_dates(text: str) -> list[date]:
 
 
 def parse_strengths(text: str) -> set[tuple]:
-    result = set()
-    for value, percent, unit, per, per_unit in STRENGTH.findall(text.upper()):
+    """(amount, unit, per mL), with weights in mg so that equal strengths compare equal."""
+    text = text.upper()
+    # "\u039c" is what a micro sign becomes in upper case.
+    text = re.sub(r"(?<=\d)\s*(?:\u039cG|UG|MICROGRAMS?)(?![A-Z])", " MCG", text)
+    text = re.sub(r"(?<=[A-Z])\s+PER\s+(?=\d|M)", "/", text)
+    result = {(round(1000 / int(n.replace(",", "")), 6), "MG", 1.0) for n in RATIO.findall(text)}
+    for value, percent, unit, per, per_unit in STRENGTH.findall(text):
         if percent:
             result.add((float(value), "%", None))
         else:
-            result.add((float(value), unit, float(per or 1) if per_unit else None))
+            weight = unit in IN_MG
+            result.add((round(float(value) * IN_MG.get(unit, 1), 6), "MG" if weight else unit,
+                        float(per or 1) if per_unit else None))
     return result
 
 
@@ -117,7 +135,9 @@ def _is_detail(text: str) -> bool:
 
 def read_units(lines: list[Line], cfg: Config) -> dict:
     """One name read is one unit. Lot, expiry and strength go to the nearest name above."""
-    lines = [l for l in lines if not any(word in l.text.upper() for word in IGNORED)]
+    lines = [replace(l, text=STAMP.sub("", l.text).strip()) for l in lines
+             if not HEADER.search(l.text.upper())]
+    lines = [l for l in lines if l.text]
     # Unrecognised names stay as anchors so their lot and date are not given to a neighbour.
     anchors = [(l, [l]) for l in lines if not _is_detail(l.text)]
     for line in lines:

@@ -3,7 +3,7 @@ import math
 from datetime import datetime, timedelta
 
 from .config import Config
-from .stock import free_batches, used_in_window
+from .stock import free_batches, local_date, used_in_window
 
 
 def wards(cfg: Config) -> list[str]:
@@ -28,7 +28,7 @@ def usage_rate(conn, cfg: Config, item: str, location: str, now: datetime) -> di
 
 def usable_units(conn, item: str, location: str, now: datetime, horizon_days: float = 0) -> int:
     """Free, verified, in-date units that will still be in date after the horizon."""
-    until = (now + timedelta(days=horizon_days)).date().isoformat()
+    until = local_date(now + timedelta(days=horizon_days)).isoformat()
     return sum(b["qty"] for b in free_batches(conn, item, location)
                if b["last_verified"] and b["expiry"] and b["expiry"] >= until)
 

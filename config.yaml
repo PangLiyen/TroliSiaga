@@ -1,6 +1,7 @@
 # Starting defaults, NOT validated facts. Items are illustrative, NOT a clinical checklist.
 
 settings:
+  utc_offset_hours: 8        # Malaysia; expiry is judged by the local date
   demo_speed: 1              # >1 compresses time for the demo; must then be shown on screen
   stale_after_hours: 12
   resupply_horizon_hours: 24

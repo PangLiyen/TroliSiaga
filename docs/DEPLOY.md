@@ -3,7 +3,7 @@
 The container files have **not been built or tested**: Docker was not available where they were written.
 
 ## Requirements
-- HTTPS on the host itself, not a tunnel to a laptop (spec section 10)
+- HTTPS on the host itself, not a tunnel to a laptop (spec section 10). The live camera also needs HTTPS
 - One instance, one process (live updates are held in memory)
 - Long-lived WebSockets, so not a serverless platform
 - Enough memory for OCR (see the figure in the checklist)
@@ -25,4 +25,4 @@ Any other host that runs a Dockerfile works; set `TROLI_RECORD_METRICS=1`.
 1. On each phone pick **Network** in the header (5G, 4G or Wi-Fi) to match what it is really using.
 2. 5G-1: take drawer photos on the **Scan** page.
 3. 5G-2: keep **Pharmacy** open and on screen on one phone while another creates a request or sends a transfer.
-4. Repeat on each network, then read **Metrics** and save `/api/metrics`.
+4. Keep **Metrics** open on a laptop: it updates as each sample arrives. Repeat on each network, then save `/api/metrics`.

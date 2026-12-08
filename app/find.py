@@ -4,7 +4,7 @@ from difflib import SequenceMatcher
 
 from .config import Config
 from .matching import _letters
-from .stock import is_expired
+from .stock import is_expired, local_date
 
 SIMILAR = 0.6
 
@@ -33,7 +33,7 @@ def find(conn, cfg: Config, query: str, here: str | None, now: datetime) -> list
         results = []
         for b in conn.execute("SELECT * FROM batches WHERE item=?", (key,)).fetchall():
             in_transit = b["location"] == "TRANSIT"
-            expired = is_expired(b["expiry"], now.date())
+            expired = is_expired(b["expiry"], local_date(now))
             verified = bool(b["last_verified"] and b["expiry"])
             walk = (None if here is None or in_transit
                     else cfg.walk_minutes(here, b["location"]))

@@ -28,3 +28,11 @@ def test_order_usable_then_nearest_then_expiry_and_expired_last(conn, cfg):
     [group] = find.find(conn, cfg, "adrenaline", "ED", NOW)[:1]
     assert [r["lot"] for r in group["results"]] == ["NEAR-SOON", "NEAR-LATE", "FAR", "HERE-OLD"]
     assert not group["results"][-1]["usable"]
+
+
+def test_expiry_is_judged_by_the_local_date(conn, cfg):
+    stock.receive(conn, cfg, item="adrenaline", lot="L", expiry="2026-12-08", qty=1,
+                  location="ED", drawer="1", who="t", now=NOW)
+    after_midnight_in_malaysia = NOW.replace(hour=18)  # 02:00 on 9 December
+    [result] = find.find(conn, cfg, "adrenaline", "ED", after_midnight_in_malaysia)[0]["results"]
+    assert result["expired"] and not result["usable"]

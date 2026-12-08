@@ -89,28 +89,35 @@ class Hub:
         if alert:
             self.sent[self.number] = (time.monotonic(), set())
             self.sent.pop(self.number - 100, None)
+        await self.send({"id": self.number, "alert": alert})
+
+    async def send(self, message: dict) -> None:
         for socket in list(self.listeners):
             try:
-                await socket.send_json({"id": self.number, "alert": alert})
+                await socket.send_json(message)
             except Exception:  # a page that has gone away
                 self.listeners.discard(socket)
 
-    def acknowledged(self, socket: WebSocket, text: str) -> None:
-        """{"ack": id, "network": label} from a page that has drawn the alert."""
+    def acknowledged(self, socket: WebSocket, text: str) -> bool:
+        """{"ack": id, "network": label} from a page that has drawn the alert.
+
+        True if a timing was recorded.
+        """
         try:
             message = json.loads(text)
             sent_at, seen = self.sent[message["ack"]]
             network = message["network"]
         except (ValueError, KeyError, TypeError):
-            return
+            return False
         if socket in seen or network not in get_config().network_labels or not recording():
-            return
+            return False
         seen.add(socket)
         conn = db.connect(database_path())
         try:
             save_metric(conn, "alert_delivery_ms", (time.monotonic() - sent_at) * 1000, network)
         finally:
             conn.close()
+        return True
 
 
 hub = Hub()
@@ -139,9 +146,11 @@ def get_conn():
 async def announce_changes(request: Request, call_next):
     """Tell open pages to reload their data after any successful change."""
     response = await call_next(request)
-    path = request.url.path
-    if request.method == "POST" and response.status_code < 300 and path != "/api/metrics":
-        await hub.announce()
+    if request.method == "POST" and response.status_code < 300:
+        if request.url.path == "/api/metrics":
+            await hub.send({"metrics": True})  # only the Metrics page redraws
+        else:
+            await hub.announce()
     return response
 
 
@@ -151,14 +160,18 @@ async def live(socket: WebSocket):
     hub.listeners.add(socket)
     try:
         while True:
-            hub.acknowledged(socket, await socket.receive_text())
+            if hub.acknowledged(socket, await socket.receive_text()):
+                await hub.send({"metrics": True})
     except WebSocketDisconnect:
         hub.listeners.discard(socket)
 
 
 @app.exception_handler(stock.StockError)
 def stock_error(request: Request, exc: stock.StockError):
-    return JSONResponse({"detail": str(exc)}, status_code=409)
+    body = {"detail": str(exc)}
+    if isinstance(exc, checks.Unexplained):
+        body["not_seen"] = exc.not_seen
+    return JSONResponse(body, status_code=409)
 
 
 @app.get("/")
@@ -206,7 +219,7 @@ def state(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
     now = db.utcnow()
     stale_hours = cfg.settings["stale_after_hours"]
     batches = [{**dict(r), "simulated": bool(r["simulated"]),
-                "expired": stock.is_expired(r["expiry"], now.date())}
+                "expired": stock.is_expired(r["expiry"], stock.local_date(now))}
                for r in conn.execute("SELECT * FROM batches ORDER BY location, drawer, item")]
     locations = {}
     for key, place in cfg.locations.items():
@@ -247,9 +260,15 @@ def find_stock(q: str = "", here: str | None = None, conn=Depends(get_conn),
 
 
 class Timing(BaseModel):
-    kind: Literal["photo_round_trip_ms", "photo_network_ms", "photo_bytes"]
+    kind: Literal["ping_ms", "photo_round_trip_ms", "photo_network_ms", "photo_bytes"]
     value: float = Field(ge=0, le=100_000_000)
     network: str
+
+
+@app.get("/api/ping")
+async def ping():
+    """Nothing to do, so a page can time the connection itself."""
+    return {}
 
 
 @app.get("/api/metrics")
@@ -259,12 +278,14 @@ def metrics(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
     for r in rows:
         grouped.setdefault((r["kind"], r["network_label"]), []).append(r["value"])
     summary = [{"kind": kind, "network": network, "count": len(values),
-                "median": median(values), "min": min(values), "max": max(values)}
+                "median": median(values), "min": min(values), "max": max(values),
+                "latest": values[-1]}
                for (kind, network), values in sorted(grouped.items())]
     accuracy = (json.loads(READING_RESULTS.read_text())
                 if READING_RESULTS.exists() else None)
     return {"recording": recording(), "network_labels": cfg.network_labels, "summary": summary,
-            "timings": [dict(r) for r in rows], "reading_accuracy": accuracy}
+            # Latest samples only: pings add up.
+            "timings": [dict(r) for r in rows[-100:]], "reading_accuracy": accuracy}
 
 
 @app.post("/api/metrics")

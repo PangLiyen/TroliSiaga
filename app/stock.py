@@ -3,9 +3,9 @@
 Functions here do not open transactions; the caller wraps them in db.transaction().
 """
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
-from .config import Config
+from .config import Config, get_config
 
 
 class StockError(ValueError):
@@ -78,9 +78,15 @@ def pickable(conn, cfg: Config, item: str, location: str,
     """
     min_days = (cfg.settings["pick_min_days_to_expiry"]
                 if cfg.locations[location]["kind"] == "store" else 0)
-    after = (now.date() + timedelta(days=min_days)).isoformat()
+    after = (local_date(now) + timedelta(days=min_days)).isoformat()
     return [b for b in free_batches(conn, item, location)
             if b["lot"] and b["last_verified"] and b["expiry"] and b["expiry"] > after]
+
+
+def local_date(now: datetime) -> date:
+    """The date on the wall in the building. Timestamps are stored in UTC."""
+    offset = timedelta(hours=get_config().settings["utc_offset_hours"])
+    return now.astimezone(timezone(offset)).date()
 
 
 def is_expired(expiry: str | None, today: date) -> bool:
@@ -105,7 +111,7 @@ def record_use(conn, cfg: Config, *, item: str, location: str, qty: int, who: st
     if qty < 1:
         raise StockError("quantity must be at least 1")
     batches = [b for b in free_batches(conn, item, location)
-               if not is_expired(b["expiry"], now.date()) and (lot is None or b["lot"] == lot)]
+               if not is_expired(b["expiry"], local_date(now)) and (lot is None or b["lot"] == lot)]
     available = sum(b["qty"] for b in batches)
     if available < qty:
         raise StockError(f"only {available} in-date unit(s) of {item} recorded at {location}")
@@ -130,7 +136,7 @@ def _free_batch(conn, batch_id: int) -> sqlite3.Row:
 
 def remove_expired(conn, *, batch_id: int, who: str, now: datetime) -> None:
     batch = _free_batch(conn, batch_id)
-    if not is_expired(batch["expiry"], now.date()):
+    if not is_expired(batch["expiry"], local_date(now)):
         raise StockError("batch is not past its date")
     take_units(conn, batch, batch["qty"])
     log_event(conn, now=now, type="removed_expired", item=batch["item"], lot=batch["lot"],

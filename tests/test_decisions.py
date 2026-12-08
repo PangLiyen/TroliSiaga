@@ -135,3 +135,15 @@ def test_demo_step_5(conn, cfg):
     after = status.item_status(conn, cfg, "adrenaline", "ED", NOW)
     assert after["forecast"]["probability"] > before["probability"]
     assert after["status"] == "at_risk"
+
+
+def test_approved_expiry_move_is_not_offered_again(conn, cfg):
+    for location, drawer, lot, days, qty in (("PHARM", "shelf", "P", 400, 30),
+                                             ("WARD5A", "1", "SOON", 5, 2)):
+        stock.receive(conn, cfg, item="adrenaline", lot=lot,
+                      expiry=(NOW.date() + timedelta(days=days)).isoformat(), qty=qty,
+                      location=location, drawer=drawer, who="t", now=NOW)
+    [move] = replenish.expiry_moves(conn, cfg, NOW)
+    transfers.request(conn, cfg, source=move["from"], destination=move["to"], who="c", now=NOW,
+                      lines=[{"item": move["item"], "qty": move["qty"]}])
+    assert replenish.expiry_moves(conn, cfg, NOW) == []

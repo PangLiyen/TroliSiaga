@@ -3,12 +3,21 @@
 Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-spec.md](build-spec.md).
 **[you]** marks work that needs a person: a printer, a phone, an account or a decision.
 
-## Status: Tue 8 Dec, 02:16 MYT
+## Status: Tue 8 Dec, afternoon
 
-- **Done:** milestones 1-4. 75 tests pass. Committed on `build/milestones-1-4` (`6ed45bb`), not pushed or merged.
-- **Part done:** milestone 5 (labels and accuracy script ready, no real photos yet); milestone 6 (timing capture built; not deployed, nothing measured).
-- **Biggest risk:** label reading has only been tested on generated images.
-- **Waiting on you:** submission format, hosting account, printing and phone photos.
+- **Added:** live camera and per-network timings on the scan page; restyled pages. Tested in desktop
+  Chrome with a fake camera only, **not on a real phone**.
+- **Live timings:** the scan page times a small request (`GET /api/ping`) every 3 s and records it
+  under the picked network on the hosted server. Change the picked network when you switch.
+- The live camera goes beyond §11 (file input), which is kept as the fallback. No video leaves the device.
+
+- **Done:** milestones 1-4. 99 tests pass. Live Metrics page and bug fixes (used-trolley check, dates,
+  strengths, PROP, expiry moves) are in.
+- **Part done:** milestone 5 (labels and accuracy script ready; two iPhone photos of a screen tried,
+  the full-page one read 15 of 15; no photos of printed labels, nothing recorded).
+- **Part done:** milestone 6 (timing capture built; not deployed, nothing measured).
+- **Biggest risks:** reading is untested on paper, and the container has never been built.
+- **Waiting on you:** submission format, hosting, printing and photos.
 
 ## Do early [you]
 - [ ] Find out what AI NXT needs submitted (repo, video, slides, live link). The spec does not say.
@@ -68,7 +77,8 @@ Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-s
 
 ## Milestone 6: hosting and measurement (target: Wed 9)
 - [x] Deployment files ([DEPLOY.md](DEPLOY.md)); not build-tested, no Docker here
-- [ ] **[you]** Choose a host with at least 1 GB memory (about 700 MB peak measured on a Mac) and approve pushing
+- [x] Code pushed to GitHub
+- [ ] **[you]** Choose a host with at least 1 GB memory (about 700 MB peak measured on a Mac)
 - [ ] Deploy with HTTPS, not a tunnel (§10)
 - [x] Network label picker; round-trip time and photo size (§10, 5G-1)
 - [x] Alert delivery time, with stalled alerts pushed (§10, 5G-2)
@@ -89,3 +99,10 @@ Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-s
 - OCR can read 0 as O in lot numbers. Strict matching is kept, so the nurse corrects it at review.
 - A ward cannot give up expiring stock until its replacement has arrived (the donor safety rule).
 - `demo_speed` compresses stalled and stale times only, not the usage history.
+
+## Known issues, not yet fixed (found by tests, 8 Dec)
+- "Used 1" tapped between a photo and its confirmation is undone by the confirmation.
+- A request the pharmacy can no longer fill suppresses the escalation (see no cancel, above).
+- A drawer confirmed empty can leave its location showing "never verified".
+- The server accepts a name made only of spaces.
+- A page refreshing during "Reset demo" can get a server error (rare).

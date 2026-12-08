@@ -113,3 +113,12 @@ def test_marker_must_agree_with_chosen_drawer(conn, cfg):
 def test_overlapping_photos_do_not_double_count():
     photo = {"units": [unit(), unit()]}
     assert checks.combined_units([photo, {"units": [unit(expiry=None)]}])[0]["qty"] == 2
+
+
+@pytest.mark.parametrize("photo", [True, False])
+def test_refused_after_use_check_says_what_to_explain(conn, cfg, photo):
+    scan(conn, cfg, [unit(qty=5)])
+    with pytest.raises(checks.Unexplained) as refused:
+        scan(conn, cfg, [unit(qty=3)], mode="after_use", photo=photo)
+    assert refused.value.not_seen == [
+        {"item": "adrenaline", "recorded": 5, "seen": 3, "missing": 2}]

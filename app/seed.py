@@ -16,7 +16,7 @@ def seed(conn, cfg: Config, now: datetime | None = None) -> None:
     db.reset(conn)
 
     def expiry(days: int) -> str:
-        return (now.date() + timedelta(days=days)).isoformat()
+        return (stock.local_date(now) + timedelta(days=days)).isoformat()
 
     with db.transaction(conn):
         # Past usage, drawn around each prior rate. History only: stock is set below.

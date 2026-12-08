@@ -20,11 +20,34 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "shor
 const age = (hours) => hours == null ? "never verified"
   : hours < 1 ? Math.round(hours * 60) + " min old" : Math.round(hours) + " h old";
 
-function table(heads, rows, empty) {
+const panel = (title, ...children) => el("section", { class: "panel" }, el("h2", {}, title), ...children);
+const KINDS = {
+  ping_ms: "Small request to the server and back",
+  photo_round_trip_ms: "Photo: sent to result shown (includes reading)",
+  photo_network_ms: "Photo: round trip minus server time",
+  photo_bytes: "Photo size",
+  alert_delivery_ms: "Alert: sent to shown on a screen and reported back",
+};
+const amount = (kind, v) => kind === "photo_bytes" ? (v / 1e6).toFixed(2) + " MB"
+  : v >= 1000 ? (v / 1000).toFixed(2) + " s" : Math.round(v) + " ms";
+
+// One column per network, so the three can be compared as samples arrive.
+function timingCell(kind, s) {
+  if (!s) return el("span", { class: "muted" }, "Not yet measured");
+  return el("div", {}, el("strong", {}, amount(kind, s.median)), " median",
+    el("div", { class: "muted" }, "latest " + amount(kind, s.latest)),
+    el("div", { class: "muted" }, amount(kind, s.min) + " – " + amount(kind, s.max) + ", " + s.count + " sample(s)"));
+}
+const timingTable = (m, kinds) => table(["Measure", ...m.network_labels], kinds.map((kind) => [KINDS[kind],
+  ...m.network_labels.map((n) => timingCell(kind, m.summary.find((x) => x.kind === kind && x.network === n)))]));
+
+// On a narrow screen a wide table becomes one block per row, so no column (such as
+// "expired: do not use") is hidden off the side. Pass wide = true to keep it scrolling.
+function table(heads, rows, empty, wide) {
   if (!rows.length) return el("p", {}, empty || "Nothing to show.");
-  return el("div", { class: "scroll" }, el("table", {},
+  return el("div", { class: "scroll" }, el("table", { class: !wide && heads.length > 4 ? "stack" : "" },
     el("tr", {}, heads.map((h) => el("th", {}, h))),
-    rows.map((cells) => el("tr", {}, cells.map((c) => el("td", {}, c))))));
+    rows.map((cells) => el("tr", {}, cells.map((c, i) => el("td", { "data-label": heads[i] }, c))))));
 }
 
 function show(text, isError) {
@@ -39,7 +62,7 @@ async function api(path, options) {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = typeof body.detail === "string" ? body.detail : "request failed (" + response.status + ")";
-    throw new Error(detail);
+    throw Object.assign(new Error(detail), { body });
   }
   return body;
 }
@@ -75,30 +98,51 @@ async function loadState() {
 
 // The tester says which network this device is on. A web page cannot detect 5G.
 const network = () => localStorage.getItem("network") || "";
+// Other controls listen for "network" so that they all show the same choice.
+function setNetwork(value) {
+  localStorage.setItem("network", value);
+  window.dispatchEvent(new Event("network"));
+}
 
 async function networkPicker() {
-  const { network_labels } = await api("/api/metrics");
+  const { network_labels, recording } = await api("/api/metrics");
   const picker = el("select", { "aria-label": "Network for timings",
-    onchange: () => localStorage.setItem("network", picker.value) },
+    onchange: () => setNetwork(picker.value) },
     el("option", { value: "" }, "Network: not set"),
     network_labels.map((n) => el("option", { value: n, selected: n === network() }, "Network: " + n)));
   document.querySelector("header").append(picker);
+  const unset = el("p", { class: "notice" }, "Pick this device's network above, or its timings are not recorded.");
+  // The Metrics page only shows results, so it needs no label of its own.
+  const check = () => { unset.hidden = !recording || !!picker.value || location.pathname === "/metrics"; };
+  window.addEventListener("network", () => { picker.value = network(); check(); });
+  document.querySelector("header").after(unset);
+  check();
 }
 networkPicker().catch(() => {});
+// A dropped connection often means the device changed network: ask again rather than mislabel.
+window.addEventListener("offline", () => setNetwork(""));
+for (const link of document.querySelectorAll("nav a")) {
+  if (link.pathname === location.pathname) link.setAttribute("aria-current", "page");
+}
 
 // Reload on any change, and every 15 s so ages and stalled flags move on.
 // Pages that alert people (alerts = true) report back once the alert is on screen.
-function live(refresh, alerts) {
+function live(refresh, alerts, onTiming) {
   const connect = () => {
     const socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
     socket.onmessage = async (event) => {
       const message = JSON.parse(event.data);
+      if (message.metrics) { // a new timing changes only the pages that show timings
+        if (onTiming) await onTiming();
+        return;
+      }
       await refresh();
       if (alerts && message.alert && !document.hidden) {
         show("Transfer alert: the list below has changed.");
         if (network()) socket.send(JSON.stringify({ ack: message.id, network: network() }));
       }
     };
+    socket.onopen = () => refresh(); // catch up after a dropped connection
     socket.onclose = () => setTimeout(connect, 3000);
   };
   connect();

@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from . import transfers
 from .config import Config
 from .forecast import shortage, target_level, usage_rate, wards
-from .stock import free_batches, log_event, pickable
+from .stock import free_batches, local_date, log_event, pickable
 
 SYSTEM = "system"
 
@@ -104,13 +104,19 @@ def run(conn, cfg: Config, now: datetime) -> list[int]:
 
 def expiry_moves(conn, cfg: Config, now: datetime) -> list[dict]:
     """Suggest moving soon-to-expire stock where it is more likely to be used."""
-    today = now.date()
+    today = local_date(now)
     limit = (today + timedelta(days=cfg.settings["redistribute_within_days"])).isoformat()
     stores = [k for k, v in cfg.locations.items() if v["kind"] == "store"]
     suggestions = []
     for holder in wards(cfg):
         for item in cfg.items:
+            promised = _open_quantity(conn, item, source=holder)
             for batch in free_batches(conn, item, holder):
+                # Units already requested from this ward go earliest expiry first.
+                requested = min(promised, batch["qty"])
+                promised -= requested
+                if requested == batch["qty"]:
+                    continue
                 expiry = batch["expiry"]
                 if not (expiry and batch["lot"] and batch["last_verified"]
                         and today.isoformat() < expiry <= limit):
@@ -123,7 +129,7 @@ def expiry_moves(conn, cfg: Config, now: datetime) -> list[dict]:
                     continue
                 # The holder only gives it up if the pharmacy can replace it.
                 for store in stores:
-                    qty = min(batch["qty"], _spare_at(conn, cfg, item, store, now))
+                    qty = min(batch["qty"] - requested, _spare_at(conn, cfg, item, store, now))
                     if qty:
                         suggestions.append({
                             "item": item, "lot": batch["lot"], "expiry": expiry, "qty": qty,

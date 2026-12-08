@@ -8,10 +8,19 @@ from datetime import date, datetime
 
 from . import transfers
 from .config import Config
-from .stock import StockError, add_units, is_expired, log_event
+from .stock import (StockError, add_units, is_expired, local_date,
+                    log_event)
 
 MODES = ("check", "after_use")
 REASONS = {"used": "used", "moved": "moved elsewhere", "error": "record error"}
+
+
+class Unexplained(StockError):
+    """Missing units and their explanations do not match. Carries what to ask about."""
+
+    def __init__(self, message: str, not_seen: list[dict]):
+        super().__init__(message)
+        self.not_seen = not_seen
 
 
 def _drawer(cfg: Config, location: str | None, drawer: str | None) -> None:
@@ -89,7 +98,7 @@ def review(conn, cfg: Config, check_id: int, now: datetime) -> dict:
             seen[u["item"]] += u["qty"]
         recorded = Counter()
         for b in _records(conn, location, drawer):
-            if not is_expired(b["expiry"], now.date()):
+            if not is_expired(b["expiry"], local_date(now)):
                 recorded[b["item"]] += b["qty"]
         missing = [{"item": i, "recorded": n, "seen": seen[i], "missing": n - seen[i]}
                    for i, n in recorded.items() if n > seen[i]]
@@ -144,15 +153,15 @@ def confirm(conn, cfg: Config, *, check_id: int, units: list[dict], who: str, no
     old = _records(conn, location, drawer)
     old_count, new_count = Counter(), Counter()
     for (item, _, expiry), qty in seen.items():
-        if not is_expired(expiry, now.date()):
+        if not is_expired(expiry, local_date(now)):
             new_count[item] += qty
     expired_seen = Counter()
     for (item, lot, expiry), qty in seen.items():
-        if is_expired(expiry, now.date()):
+        if is_expired(expiry, local_date(now)):
             expired_seen[item, lot] += qty
     in_date = []
     for b in old:
-        if is_expired(b["expiry"], now.date()):
+        if is_expired(b["expiry"], local_date(now)):
             gone = b["qty"] - min(b["qty"], expired_seen[b["item"], b["lot"]])
             expired_seen[b["item"], b["lot"]] -= b["qty"] - gone
             if gone:
@@ -165,6 +174,8 @@ def confirm(conn, cfg: Config, *, check_id: int, units: list[dict], who: str, no
     reductions = reductions or {}
     for item in set(reductions) - set(old_count):
         raise StockError(f"no recorded units of {item} to explain")
+    not_seen = [{"item": i, "recorded": n, "seen": new_count[i], "missing": n - new_count[i]}
+                for i, n in old_count.items() if n > new_count[i]]
     new_lots = Counter()
     for (item, lot, _), qty in seen.items():
         new_lots[item, lot] += qty
@@ -174,9 +185,10 @@ def confirm(conn, cfg: Config, *, check_id: int, units: list[dict], who: str, no
         if set(explained) - set(REASONS) or any(v < 0 for v in explained.values()):
             raise StockError("a reduction is used, moved or error")
         if sum(explained.values()) > missing:
-            raise StockError(f"more {item} explained than are missing ({missing})")
+            raise Unexplained(f"more {item} explained than are missing ({missing})", not_seen)
         if result["mode"] == "after_use" and sum(explained.values()) != missing:
-            raise StockError(f"say what happened to each of the {missing} missing {item}")
+            raise Unexplained(f"say what happened to each of the {missing} missing {item}",
+                              not_seen)
         if not missing:
             continue
         # Attribute the loss to the lots that are no longer seen.

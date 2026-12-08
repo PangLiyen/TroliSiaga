@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from .config import Config
 from .forecast import shortage
-from .stock import StockError, free_batches, is_expired
+from .stock import StockError, free_batches, is_expired, local_date
 
 # Highest first: the first flag present is the one shown.
 ORDER = ("expired", "short", "at_risk", "unverified", "expiring")
@@ -13,7 +13,7 @@ REVIEW = {"unverified", "expiring"}  # amber, except at_risk
 
 
 def item_status(conn, cfg: Config, item: str, location: str, now: datetime) -> dict:
-    today = now.date()
+    today = local_date(now)
     soon = (today + timedelta(days=cfg.settings["expiring_within_days"])).isoformat()
     batches = free_batches(conn, item, location)
     live = [b for b in batches if not is_expired(b["expiry"], today)]

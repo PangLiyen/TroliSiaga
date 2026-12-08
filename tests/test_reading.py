@@ -100,3 +100,39 @@ def test_unrecognised_name_keeps_its_own_details(cfg):
 def test_conflicting_dates_are_left_unread(cfg):
     lines = column("Adrenaline", "EXP 2027-01-31", "EXP 2029-01-31")
     assert read_units(lines, cfg)["units"][0]["expiry"] is None
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("EXP 01 MAR 2027", date(2027, 3, 1)), ("EXP 15-MAR-2027", date(2027, 3, 15)),
+    ("EXP15MAR2027", date(2027, 3, 15)), ("1ST MARCH 2027", date(2027, 3, 1)),
+])
+def test_day_before_the_month_is_kept(text, expected):
+    assert parse_dates(text) == [expected]
+
+
+@pytest.mark.parametrize("text", ["31 APR 2027", "TR222 MAR 2027", "115 MAR 2027"])
+def test_doubtful_day_is_not_guessed(text):
+    assert parse_dates(text) == []
+
+
+@pytest.mark.parametrize("strength", ["1:10000", "1 in 10,000", "100 micrograms/mL",
+                                      "100 \u00b5g/mL", "100ug per mL"])
+def test_other_strength_written_another_way_is_refused(cfg, strength):
+    assert read_units(column("Adrenaline", strength), cfg)["units"] == []
+
+
+@pytest.mark.parametrize("name,strength", [
+    ("Adrenaline", "1:1000"), ("Adrenaline", "1 mg per mL"),
+    ("Atropine", "600 micrograms/mL"), ("Amiodarone", "150 mg/3 mLPROP"),
+])
+def test_same_strength_written_another_way_is_accepted(cfg, name, strength):
+    [unit] = read_units(column(name, strength), cfg)["units"]
+    assert unit["strength_read"]
+
+
+@pytest.mark.parametrize("other", ["Propofol", "Propranolol"])
+def test_drug_starting_with_prop_is_not_taken_for_a_prop_stamp(cfg, other):
+    lines = column("Adrenaline") + column(other, "LOT Z9", "EXP 2029-01-31", top=60)
+    result = read_units(lines, cfg)
+    assert (result["units"][0]["lot"], result["units"][0]["expiry"]) == (None, None)
+    assert [u["text"] for u in result["unread"]] == [other]

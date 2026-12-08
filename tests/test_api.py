@@ -96,6 +96,17 @@ def test_timings_only_recorded_when_hosted(client, monkeypatch):
     assert (row["network"], row["count"], row["median"]) == ("5G", 1, 1000)
 
 
+def test_new_timings_are_pushed_to_open_pages(client, monkeypatch):
+    monkeypatch.setenv("TROLI_RECORD_METRICS", "1")
+    with client.websocket_connect("/ws") as socket:
+        for value in (10, 30):
+            client.post("/api/metrics", json={"kind": "photo_bytes", "value": value,
+                                              "network": "5G"})
+            assert socket.receive_json() == {"metrics": True}
+    [row] = client.get("/api/metrics").json()["summary"]
+    assert (row["median"], row["latest"]) == (20, 30)
+
+
 def test_alert_delivery_is_timed_once_per_screen(client, monkeypatch):
     monkeypatch.setenv("TROLI_RECORD_METRICS", "1")
     with client.websocket_connect("/ws") as socket:
@@ -106,8 +117,20 @@ def test_alert_delivery_is_timed_once_per_screen(client, monkeypatch):
         for _ in range(2):
             socket.send_json({"ack": message["id"], "network": "4G"})
         socket.send_text("not json")
+        assert socket.receive_json() == {"metrics": True}
         client.post("/api/usage", json={"item": "magnesium_sulfate", "location": "ICU",
                                         "who": "A", "qty": 1})
         socket.receive_json()
     timings = client.get("/api/metrics").json()["timings"]
     assert [t["kind"] for t in timings] == ["alert_delivery_ms"]
+
+
+def test_live_connection_timings(client, monkeypatch):
+    assert client.get("/api/ping").json() == {}
+    monkeypatch.setenv("TROLI_RECORD_METRICS", "1")
+    for value in range(120):
+        client.post("/api/metrics", json={"kind": "ping_ms", "value": value, "network": "Wi-Fi"})
+    body = client.get("/api/metrics").json()
+    [row] = body["summary"]
+    assert (row["count"], row["latest"]) == (120, 119)  # the summary covers every sample
+    assert len(body["timings"]) == 100  # the list sent to pages does not grow without end
