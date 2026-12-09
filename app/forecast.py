@@ -83,46 +83,6 @@ def pharmacy_cover(conn, cfg: Config, now: datetime) -> list[dict]:
     return result
 
 
-def timeline(conn, cfg: Config, now: datetime, days: int = 30) -> list[dict]:
-    """When each trolley is expected to drop below its requirement.
-
-    The same Poisson model, read forward in six-hour steps; units pass out of use as they
-    expire. "act_by" is the first step at the alert level, "likely" the first at 50%.
-    """
-    result = []
-    for ward in wards(cfg):
-        for item, info in cfg.items.items():
-            rate = usage_rate(conn, cfg, item, ward, now)
-            held = [b for b in free_batches(conn, item, ward)
-                    if b["last_verified"] and b["expiry"]]
-
-            def units(after: float) -> int:
-                on = local_date(now + timedelta(days=after)).isoformat()
-                return sum(b["qty"] for b in held if b["expiry"] >= on)
-
-            def chance(after: float) -> float:
-                return poisson_above(rate["rate"] * after, units(after) - info["required"])
-
-            act = likely = None
-            for step in range(days * 4 + 1):
-                p = chance(step / 4)
-                if act is None and p >= cfg.settings["alert_probability"]:
-                    act = step / 4
-                if p >= 0.5:
-                    likely = step / 4
-                    break
-            at = lambda d: None if d is None else (now + timedelta(days=d)).isoformat()
-            result.append({
-                "item": item, "location": ward, "usable": units(0),
-                "required": info["required"], "rate": rate["rate"],
-                "act_by": at(act), "likely": at(likely), "likely_days": likely,
-                "within_7_days": chance(7), "expiry_matters": units(days) < units(0),
-                "basis": rate["basis"], "includes_simulated": rate["includes_simulated"]})
-    result.sort(key=lambda r: (r["likely_days"] is None, r["likely_days"] or 0,
-                               -r["within_7_days"]))
-    return result
-
-
 def trends(conn, cfg: Config, now: datetime) -> list[dict]:
     """Units used per week over four weeks, oldest first, for the whole building."""
     result = []

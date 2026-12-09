@@ -201,7 +201,8 @@ These **change** sections 4 and 8: a person no longer confirms every scan or app
 - **Self-saving scans:** only when every unit agrees with MOR and nothing recorded is missing (`auto_save_clean_scans`).
 - **Reservation:** the agent picks system requests from the pharmacy store only (`auto_reserve_from_store`).
 - **Unchanged:** a named nurse signs off; only a destination photo confirms arrival.
-- **Forecast timing and weekly trend**, and the design system in [DESIGN.md](DESIGN.md).
+- **Predictive agent** (`app/predict.py`): learns use, tests itself on the last 7 days, forecasts shortage timing and reserves pharmacy stock 3 days ahead. The 24-hour alert of section 7 is unchanged.
+- **Weekly trend**, and the design system in [DESIGN.md](DESIGN.md).
 
 ## Summary
 

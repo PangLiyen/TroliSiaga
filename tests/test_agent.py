@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app import agent, db, forecast, labels, mor, stock
+from app import agent, db, forecast, labels, mor, predict, stock, transfers
 from app.main import app
 from app.matching import match_name
 from app.seed import seed
@@ -69,7 +69,6 @@ def test_pharmacy_stock_is_reserved_not_sent(client):
 def test_ward_donor_is_left_for_a_person(conn, cfg):
     seed(conn, cfg, now=NOW)
     with db.transaction(conn):
-        from app import transfers
         made = transfers.request(conn, cfg, source="ICU", destination="ED", who="system",
                                  lines=[{"item": "glucose", "qty": 1}], now=NOW)
         assert agent.reserve(conn, cfg, [made], NOW) == []
@@ -89,18 +88,54 @@ def test_mor_lists_registered_lots(conn, cfg):
     assert {"PH333", "TR333"} <= {l["lot"] for l in item["lots"]}
 
 
-def test_timeline_dates_a_shortage(conn, cfg):
+def row(conn, cfg, location, item):
+    [found] = [r for r in predict.outlook(conn, cfg, NOW)["rows"]
+               if (r["location"], r["item"]) == (location, item)]
+    return found
+
+
+def test_forecast_dates_a_shortage(conn, cfg):
     seed(conn, cfg, now=NOW)
-    rows = forecast.timeline(conn, cfg, NOW)
-    first = rows[0]
+    first = predict.outlook(conn, cfg, NOW)["rows"][0]
     assert first["likely_days"] is not None and first["act_by"] <= first["likely"]
     with db.transaction(conn):
-        have = forecast.usable_units(conn, first["item"], first["location"], NOW)
         stock.record_use(conn, cfg, item=first["item"], location=first["location"],
-                         qty=have - first["required"] + 1, who="t", now=NOW)
-    [now_short] = [r for r in forecast.timeline(conn, cfg, NOW)
-                   if (r["item"], r["location"]) == (first["item"], first["location"])]
-    assert now_short["likely_days"] == 0
+                         qty=first["usable"] - first["required"] + 1, who="t", now=NOW)
+    assert row(conn, cfg, first["location"], first["item"])["likely_days"] == 0
+
+
+def test_heavier_use_is_learned(conn, cfg):
+    seed(conn, cfg, now=NOW)
+    before = row(conn, cfg, "ED", "adrenaline")
+    with db.transaction(conn):
+        for _ in range(12):
+            stock.log_event(conn, now=NOW - timedelta(days=1), type="used",
+                            item="adrenaline", qty=1, source="ED", who="t")
+    after = row(conn, cfg, "ED", "adrenaline")
+    assert after["rate"] > before["rate"] and after["within_7_days"] >= before["within_7_days"]
+
+
+def test_agent_checks_itself_and_picks_the_best_model(conn, cfg):
+    seed(conn, cfg, now=NOW)
+    tests = predict.self_test(conn, cfg, NOW)
+    assert {t["model"] for t in tests} == {*predict.MODELS, predict.BASELINE}
+    assert predict.outlook(conn, cfg, NOW)["model"] == next(
+        t["model"] for t in tests if t["learns"])
+    assert [t["surprise"] for t in tests] == sorted(t["surprise"] for t in tests)
+
+
+def test_agent_restocks_ahead_once_and_only_from_the_pharmacy(conn, cfg):
+    seed(conn, cfg, now=NOW)
+    with db.transaction(conn):
+        made = predict.act(conn, cfg, NOW)
+        assert made and predict.act(conn, cfg, NOW) == []  # what is coming is counted
+    for transfer in (transfers.get(conn, i) for i in made):
+        assert (transfer["source"], transfer["status"]) == ("PHARM", "picked")
+
+
+def test_chance_is_certain_when_already_short_and_grows_with_time():
+    assert predict.chance_above(2, 14, 1, -1) == 1.0
+    assert predict.chance_above(2, 14, 1, 1) < predict.chance_above(2, 14, 7, 1)
 
 
 def test_trends_cover_four_weeks(conn, cfg):

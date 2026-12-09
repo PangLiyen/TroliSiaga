@@ -42,9 +42,13 @@ function hourPanel(s, name) {
 
 const day = (iso) => new Date(iso).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 
-// When each trolley is expected to run short, soonest first.
-function timelinePanel(s, name) {
-  const soon = s.timeline.filter((r) => r.likely);
+// The predictive agent: what it learned, what it will do, and when shortages are expected.
+function agentPanel(s, name) {
+  const p = s.prediction;
+  const soon = p.rows.filter((r) => r.likely);
+  const plan = p.rows.filter((r) => r.top_up);
+  const best = p.tests.find((t) => t.model === p.model);
+  const naive = p.tests.find((t) => !t.learns);
   const card = (r) => {
     const colour = r.likely_days === 0 ? "red" : r.likely_days <= 3 ? "amber" : "plain";
     return el("div", { class: "card edge-" + colour },
@@ -53,11 +57,30 @@ function timelinePanel(s, name) {
         : "Likely short in " + (r.likely_days < 1 ? "under a day" : Math.round(r.likely_days) + " day(s)")),
       el("div", {}, r.likely_days === 0 ? r.usable + " usable, " + r.required + " required"
         : "About " + day(r.likely) + ". Restock by " + day(r.act_by) + "."),
-      el("div", { class: "muted" }, percent(r.within_7_days) + " chance within 7 days" + (r.expiry_matters ? " · includes expiry" : "")));
+      el("div", { class: "muted" }, r.rate.toFixed(2) + " used a day · " + percent(r.within_7_days) + " chance within 7 days" +
+        (r.coming ? " · " + r.coming + " on the way" : "") + (r.expiry_matters ? " · includes expiry" : "")));
   };
-  return panel("When shortages are expected",
-    el("p", { class: "muted" }, "Statistical forecast from use rates, next 30 days. ",
-      s.timeline.some((r) => r.includes_simulated) ? [sim(true), " Based partly on seeded history."] : null),
+  const why = (r) => r.top_up + " × " + s.items[r.item].name + " to " + name(r.location) + ": " + percent(r.within_lead) +
+    " chance short within " + p.lead_days + " days (" + r.used_30_days + " used in 30 days, " + r.usable + " usable, " + r.required + " required)";
+  return panel("Predictive agent",
+    el("p", {}, "It learns use from the log, tests itself, and restocks before a shortage. ",
+      p.includes_simulated ? [sim(true), " Learning from seeded history."] : null),
+    best ? el("p", { class: "muted" }, "Using \u201c" + p.model + "\u201d, chosen by predicting the last " + p.test_days +
+      " days: off by " + best.off_by.toFixed(2) + " units per item. A fixed assumed rate was off by " + naive.off_by.toFixed(2) + ".") : null,
+    el("h3", {}, plan.length ? "Restock plan: " + plan.length + " item(s) at risk within " + p.lead_days + " days"
+      : "Nothing to restock for the next " + p.lead_days + " days."),
+    plan.length ? el("ul", {}, plan.slice(0, 4).map((r) => el("li", {}, why(r)))) : null,
+    plan.length > 4 ? el("details", { id: "plan-more", open: document.getElementById("plan-more")?.open },
+      el("summary", {}, plan.length - 4 + " more"), el("ul", {}, plan.slice(4).map((r) => el("li", {}, why(r))))) : null,
+    plan.length ? el("div", { class: "actions" }, nameField(), el("button", { class: "primary", onclick: (event) => act(async () => {
+      const person = who();
+      event.target.disabled = true; // a double tap must not order twice
+      const done = await post("/api/agent/restock", { who: person });
+      await render();
+      show(done.transfers.length ? "Reserved at the pharmacy: " + done.transfers.length + " delivery(ies) ready to collect."
+        : "The pharmacy has no stock to reserve.");
+    }) }, "Reserve all from pharmacy")) : null,
+    el("h3", {}, "When shortages are expected"),
     soon.length ? el("div", { class: "cards" }, soon.slice(0, 6).map(card)) : el("p", {}, "No shortage expected in 30 days."),
     soon.length > 6 ? el("details", { id: "later", open: document.getElementById("later")?.open },
       el("summary", {}, soon.length - 6 + " more"), el("div", { class: "cards" }, soon.slice(6).map(card))) : null);
@@ -126,16 +149,16 @@ async function render() {
       stat("Stalled transfers", stalled.length, "red", "stalled"),
       stat("No safe source", s.escalations.length, "red", "escalate")),
     section("places", el("div", { class: "cards" }, cards)),
+    agentPanel(s, name),
     section("shortage", panel("Shortage risk (statistical forecast, next 24 h)",
       table(["Location", "Item", "Stock", "Use rate", "Chance short", "Rate is"], alerts, "No shortage alerts."))),
     section("escalate", panel("No safe source: escalate",
       table(["Location", "Item", "Units"], s.escalations.map((e) => [name(e.location), item(e.item), e.qty]), "None."))),
     section("stalled", panel("Stalled transfers", table(["From", "To", "Sent", "Last heard in", "Items"], stalled, "None."))),
-    timelinePanel(s, name),
     trendPanel(s),
     trackingPanel(s.tracking),
     hourPanel(s, name),
-    panel("Move before expiry (suggestions)", moves.length ? nameField() : null,
+    panel("Move before expiry (suggestions)", moves.length && !s.prediction.rows.some((r) => r.top_up) ? nameField() : null,
       table(["Batch", "Units", "Expires", "Move", "Chance used", ""], moves, "No suggestions.")),
     fold("cover", "Pharmacy cover" + (s.pharmacy_cover.some((c) => c.warn) ? " (low stock)" : ""), table(["Item", "Usable", "Days of cover"], s.pharmacy_cover.map((c) => [item(c.item), c.usable,
       el("span", {}, c.days_of_cover == null ? "no use rate" : c.days_of_cover.toFixed(1), c.warn ? tag("below 7 days", "red") : null)]))),

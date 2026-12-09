@@ -128,7 +128,7 @@ sequenceDiagram
 | <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="" /> | **FastAPI and WebSockets** | The API, the pages and live updates |
 | <img src="https://img.shields.io/badge/RapidOCR-005CED?style=flat-square&logo=onnx&logoColor=white" alt="" /> | **RapidOCR** (ONNX Runtime) | Deep-learning label reading, on the server, with no API key |
 | <img src="https://img.shields.io/badge/OpenCV-5C3EE8?style=flat-square&logo=opencv&logoColor=white" alt="" /> | **OpenCV ArUco** | The printed marker that identifies each drawer |
-| <img src="https://img.shields.io/badge/Poisson-6741D9?style=flat-square" alt="" /> | **Poisson forecast** | Shortage and expiry risk from the usage log. A statistical method, not a trained model |
+| <img src="https://img.shields.io/badge/Poisson-6741D9?style=flat-square" alt="" /> | **Predictive agent** | Learns use rates from the log, tests itself, forecasts shortages and restocks ahead |
 | <img src="https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="" /> | **SQLite** | Batches, transfers, checks, timings and an append-only event log |
 | <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black" alt="" /> | **Plain HTML and JavaScript** | Six pages, with no native app to install |
 | <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white" alt="" /> | **Docker and Vercel** | The hosted container |
@@ -136,7 +136,16 @@ sequenceDiagram
 
 The agent, name matching, date parsing, status and routing are ordinary rules, not AI. The agent never signs off a trolley or confirms an arrival without a photo. It can be switched off in `config.yaml`.
 
-The dashboard also forecasts **when** each trolley is likely to run short in the next 30 days, and shows weekly use. Pages follow the [design system](docs/DESIGN.md): no horizontal scrolling, large targets, and WCAG 2.2 AA as the target (not audited).
+### The predictive agent
+
+| Step | What it does |
+| --- | --- |
+| **Learn** | Each trolley's use of each item from the log, starting from an assumed rate, and the busy hours of each ward |
+| **Check** | Hides the last 7 days, predicts them, keeps the better learning model, and shows how a fixed assumed rate would have done |
+| **Predict** | When each trolley is likely to drop below its requirement in the next 30 days |
+| **Act** | Reserves pharmacy stock 3 days ahead: for an item as soon as it is used, or for the whole plan with one tap on the dashboard |
+
+It is Bayesian statistical learning (Gamma-Poisson), not a language model or neural network. On the seeded demo history, which was generated from the assumed rates, a fixed rate predicts about as well or slightly better. Its value on real use data is not yet measured. Pages follow the [design system](docs/DESIGN.md): no horizontal scrolling, large targets, and WCAG 2.2 AA as the target (not audited).
 
 ### Role of 5G
 

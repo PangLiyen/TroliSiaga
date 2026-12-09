@@ -27,7 +27,8 @@ Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-s
 ## Added Wed 9 Dec
 - [x] Agent: self-saving clean scans and pharmacy reservation, checked against MOR (spec §15)
 - [x] Design system, no horizontal scroll, WCAG 2.2 AA as target ([DESIGN.md](DESIGN.md))
-- [x] Shortage timing and weekly trend on the dashboard
+- [x] Predictive agent: learns, self-tests, forecasts shortage timing, restocks ahead
+- [ ] Measure the agent on real use data
 - [ ] **[you]** Screen reader and real-phone test
 
 ## Do early [you]

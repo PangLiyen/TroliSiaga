@@ -15,8 +15,8 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
-from . import (agent, checks, db, find, forecast, matching, mor, replenish, status, stock,
-               trace, tracking, transfers, vision)
+from . import (agent, checks, db, find, forecast, matching, mor, predict, replenish, status,
+               stock, trace, tracking, transfers, vision)
 from .config import ROOT, Config, get_config
 from .seed import seed
 
@@ -265,7 +265,7 @@ def state(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
                          for w in forecast.wards(cfg)},
             "pharmacy_cover": forecast.pharmacy_cover(conn, cfg, now),
             "expiry_moves": replenish.expiry_moves(conn, cfg, now),
-            "timeline": forecast.timeline(conn, cfg, now),
+            "prediction": predict.outlook(conn, cfg, now),
             "trends": forecast.trends(conn, cfg, now),
             "escalations": replenish.plan(conn, cfg, now)[1]}
 
@@ -355,7 +355,18 @@ def usage(body: Usage, conn=Depends(get_conn), cfg: Config = Depends(get_config)
         stock.record_use(conn, cfg, now=now, **body.model_dump())
         requested = replenish.run(conn, cfg, now)
         reserved = agent.reserve(conn, cfg, requested, now)
-    return {"ok": True, "transfer_requests": requested, "reserved": reserved}
+        # A use changes the forecast for this item: look ahead and restock early.
+        ahead = predict.act(conn, cfg, now, only=(body.location, body.item))
+    return {"ok": True, "transfer_requests": requested + ahead, "reserved": reserved + ahead,
+            "ahead": ahead}
+
+
+@app.post("/api/agent/restock")
+def agent_restock(body: SignOff, conn=Depends(get_conn), cfg: Config = Depends(get_config)):
+    """Carry out the predictive agent's whole restock plan."""
+    with db.transaction(conn):
+        made = predict.act(conn, cfg, db.utcnow())
+    return {"transfers": made}
 
 
 @app.post("/api/trolleys/{location}/signoff")

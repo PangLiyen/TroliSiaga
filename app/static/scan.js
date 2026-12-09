@@ -329,7 +329,8 @@ function drawTrolley() {
       el("button", { "aria-label": "Used 1 " + state.items[i.item].name, onclick: () => act(async () => {
         const result = await post("/api/usage", { item: i.item, location: current, qty: 1, who: who() });
         await refresh();
-        show("Recorded: used 1 " + state.items[i.item].name + "." + (result.reserved.length ? " Pharmacy stock reserved: ready to collect." : ""));
+        show("Recorded: used 1 " + state.items[i.item].name + "." + (result.ahead.length ? " The agent expects a shortage and reserved stock ahead."
+          : result.reserved.length ? " Pharmacy stock reserved: ready to collect." : ""));
       }) }, "Used 1"),
     ]))),
     trolley.signoff ? el("p", { class: "big" }, "Signed off by " + trolley.signoff.who + ", " + when(trolley.signoff.at) + ".")
