@@ -13,31 +13,52 @@ function trackingPanel(t) {
       : el("p", { class: "muted" }, "No gateway reports yet. This prototype has no gateway hardware: run the simulator."));
 }
 
-// Units used by hour of day: one small column chart per ward on a shared scale.
+// Units used by hour of day: one ward at a time, so each chart can be read clearly.
+let hourWard = null;
 function hourPanel(s, name) {
   const wards = Object.entries(s.usage_by_hour);
-  const top = Math.max(1, ...wards.flatMap(([, w]) => w.hours));
+  if (!wards.some(([k]) => k === hourWard)) hourWard = wards[0][0];
+  const w = s.usage_by_hour[hourWard];
+  const top = Math.max(1, ...w.hours);
   const clock = (h) => String(h).padStart(2, "0") + ":00";
-  const chart = ([key, w]) => {
-    const total = w.hours.reduce((a, b) => a + b, 0);
-    const peak = w.hours.indexOf(Math.max(...w.hours));
-    return el("figure", { class: "hours" },
-      el("figcaption", {}, el("strong", {}, name(key)), el("span", { class: "muted" },
+  const total = w.hours.reduce((a, b) => a + b, 0);
+  const peak = w.hours.indexOf(Math.max(...w.hours));
+  const tabs = el("div", { class: "segmented", role: "group", "aria-label": "Ward" }, wards.map(([key]) =>
+    el("button", { "aria-pressed": String(key === hourWard), onclick: () => { hourWard = key; render().catch((e) => show(e.message, true)); } }, name(key))));
+  const simulated = wards.reduce((n, [, x]) => n + x.simulated, 0);
+  return panel("Use by hour of day, last " + s.usage_window_days + " days", tabs,
+    el("p", { class: "muted" }, "Malaysia time. Tallest column = " + top + " unit(s) for " + name(hourWard) + ". ",
+      simulated ? [sim(true), " " + w.simulated + " of these units are seeded history."] : null),
+    el("figure", { class: "hours" },
+      el("figcaption", {}, el("strong", {}, name(hourWard)), el("span", { class: "muted" },
         total ? total + " units · most at " + clock(peak) : "no use recorded")),
-      el("div", { class: "bars", role: "img", "aria-label": name(key) + ": units used by hour of day. " + total + " in all." },
+      el("div", { class: "bars big", role: "img", "aria-label": name(hourWard) + ": units used by hour of day. " + total + " in all, most at " + clock(peak) + "." },
         w.hours.map((n, h) => el("span", { title: clock(h) + ": " + n + " unit(s)" },
           el("i", { style: "height:" + (n / top * 100) + "%" })))),
-      el("div", { class: "axis muted" }, ["00", "06", "12", "18", "23"].map((h) => el("span", {}, h))));
-  };
-  const simulated = wards.reduce((n, [, w]) => n + w.simulated, 0);
-  return panel("Use by hour of day, last " + s.usage_window_days + " days",
-    el("p", { class: "muted" }, "Malaysia time. Tallest column = " + top + " unit(s) on every chart. ",
-      simulated ? [sim(true), " " + simulated + " of these units are seeded history."] : null),
-    el("div", { class: "cards" }, wards.map(chart)),
+      el("div", { class: "axis muted" }, ["00", "06", "12", "18", "23"].map((h) => el("span", {}, h)))),
     el("details", { id: "hour-table", open: document.getElementById("hour-table")?.open },
       el("summary", {}, "Show as a table"),
       table(["Hour", ...wards.map(([k]) => name(k))],
-        Array.from({ length: 24 }, (_, h) => [clock(h), ...wards.map(([, w]) => w.hours[h])]))));
+        Array.from({ length: 24 }, (_, h) => [clock(h), ...wards.map(([, x]) => x.hours[h])]))));
+}
+
+// Units used per item, one bar each, split by ward, longest first.
+function usageChart(s, name) {
+  const keys = Object.keys(s.trolleys);
+  const totals = (item) => keys.map((k) => s.usage.find((u) => u.item === item && u.location === k).used);
+  const rows = Object.keys(s.items).map((item) => ({ item, parts: totals(item) }))
+    .map((r) => ({ ...r, sum: r.parts.reduce((a, b) => a + b, 0) })).sort((a, b) => b.sum - a.sum);
+  const top = Math.max(1, ...rows.map((r) => r.sum));
+  const byWard = keys.map((k, i) => rows.reduce((n, r) => n + r.parts[i], 0));
+  return el("div", { class: "usage-chart" },
+    el("ul", { class: "legend" }, keys.map((k, i) => el("li", {}, el("i", { class: "swatch ward" + i, "aria-hidden": "true" }), name(k) + " (" + byWard[i] + ")"))),
+    rows.map((r) => el("div", { class: "usage-row" },
+      el("span", { class: "usage-name" }, s.items[r.item].name),
+      el("div", { class: "usage-track", role: "img", "aria-label": s.items[r.item].name + ": " + r.sum + " units. " +
+        keys.map((k, i) => name(k) + " " + r.parts[i]).join(", ") + "." },
+        r.parts.map((n, i) => n ? el("span", { class: "ward" + i, title: name(keys[i]) + ": " + n,
+          style: "width:" + (n / top * 100) + "%" }) : null)),
+      el("strong", { class: "usage-total" }, r.sum + " units"))));
 }
 
 const day = (iso) => new Date(iso).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
@@ -163,8 +184,10 @@ async function render() {
     fold("cover", "Pharmacy cover" + (s.pharmacy_cover.some((c) => c.warn) ? " (low stock)" : ""), table(["Item", "Usable", "Days of cover"], s.pharmacy_cover.map((c) => [item(c.item), c.usable,
       el("span", {}, c.days_of_cover == null ? "no use rate" : c.days_of_cover.toFixed(1), c.warn ? tag("below 7 days", "red") : null)]))),
     fold("used", "Units used in the last " + s.usage_window_days + " days, by item",
-      el("p", { class: "muted" }, sim(true), " Includes seeded history. Transfers and corrections are not counted."),
-      table(["Item", ...Object.keys(s.trolleys).map(name)], usage)),
+      el("p", { class: "muted" }, sim(true), " Includes seeded history. Sorted from most used to least used. Transfers and corrections are not counted."),
+      usageChart(s, name),
+      el("details", { id: "usage-table", open: document.getElementById("usage-table")?.open },
+        el("summary", {}, "Show as a table"), table(["Item", ...Object.keys(s.trolleys).map(name)], usage))),
     fold("movement", "Recent movement", table(["When", "What", "Item", "Qty", "From → to", "Who"], s.events.map((e) => [when(e.ts),
       el("span", {}, e.type.replace("_", " "), e.reason ? " (" + e.reason + ")" : "", sim(e.simulated)),
       item(e.item) + (e.lot ? " " + e.lot : ""), e.qty, name(e.from) + (e.to ? " → " + name(e.to) : ""), e.who]), "Nothing yet.")),

@@ -142,7 +142,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .viewfinder { background: #000; border-radius: var(--radius); overflow: hidden; }
 .viewfinder video { display: block; width: 100%; max-height: 65vh; object-fit: contain; }
 .segmented { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.segmented button { flex: 1; }
+.segmented button { flex: 1 1 9rem; overflow-wrap: anywhere; }
 .segmented button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .panel.trace { border-left: 8px solid var(--accent); }
 .reconcile { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: var(--s3);
@@ -159,6 +159,24 @@ figure.hours { margin: 0; min-width: 0; }
 .bars span { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
 .bars i { display: block; width: 100%; background: var(--accent); border-radius: 3px 3px 0 0; }
 .axis { display: flex; justify-content: space-between; }
+.bars.big { height: 12rem; gap: 4px; }
+.bars.big i { border-radius: 4px 4px 0 0; }
+.bars span:hover { background: var(--accent-soft); }
+
+/* Units used per item: one stacked bar each, a ward per colour. */
+.ward0 { background: #0e6f6b; } .ward1 { background: #c47f00; } .ward2 { background: #34507a; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); list-style: none; margin: 0 0 var(--s3); padding: 0; }
+.legend li { display: inline-flex; align-items: center; gap: var(--s2); }
+.swatch { display: inline-block; width: 1rem; height: 1rem; border-radius: 4px; }
+.usage-row { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) 5.5rem; align-items: center;
+  gap: var(--s3); margin-bottom: var(--s2); }
+.usage-track { display: flex; gap: 3px; height: 2rem; background: #eef2f4; border-radius: 8px; overflow: hidden; }
+.usage-track span { display: block; height: 100%; min-width: 4px; }
+.usage-total { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 40rem) {
+  .usage-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .usage-track { grid-column: 1 / -1; grid-row: 2; }
+}
 
 @media (max-width: 52rem) {
   /* One row for the mark and search, then every page at once. */
