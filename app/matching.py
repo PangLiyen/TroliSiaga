@@ -104,6 +104,10 @@ def match_name(text: str, cfg: Config) -> str | None:
     read = _name_part(text)
     if not read:
         return None
+    # Another spelling listed in MOR counts only when it is read exactly.
+    for key, item in cfg.items.items():
+        if read in {_letters(a) for a in item.get("aliases", [])}:
+            return key
     candidates = [(_letters(item["name"]), key) for key, item in cfg.items.items()]
     candidates += [(_letters(name), None) for name in cfg.other_names]
     # Accept the British/American spelling of sulfate.

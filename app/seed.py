@@ -1,4 +1,5 @@
 """The demo starting scene. Everything written here is flagged simulated."""
+import calendar
 import random
 from datetime import datetime, timedelta
 
@@ -16,7 +17,9 @@ def seed(conn, cfg: Config, now: datetime | None = None) -> None:
     hour = random.Random(7)  # separate, so adding hours left the scene as it was
 
     def expiry(days: int) -> str:
-        return (stock.local_date(now) + timedelta(days=days)).isoformat()
+        # Month end, so sample images made on another day of the month still agree.
+        day = stock.local_date(now) + timedelta(days=days)
+        return day.replace(day=calendar.monthrange(day.year, day.month)[1]).isoformat()
 
     conn.execute("PRAGMA foreign_keys = OFF")  # cannot change in a transaction
     try:

@@ -81,3 +81,59 @@ def pharmacy_cover(conn, cfg: Config, now: datetime) -> list[dict]:
                        "warn": days is not None
                        and days < cfg.settings["pharmacy_min_cover_days"]})
     return result
+
+
+def timeline(conn, cfg: Config, now: datetime, days: int = 30) -> list[dict]:
+    """When each trolley is expected to drop below its requirement.
+
+    The same Poisson model, read forward in six-hour steps; units pass out of use as they
+    expire. "act_by" is the first step at the alert level, "likely" the first at 50%.
+    """
+    result = []
+    for ward in wards(cfg):
+        for item, info in cfg.items.items():
+            rate = usage_rate(conn, cfg, item, ward, now)
+            held = [b for b in free_batches(conn, item, ward)
+                    if b["last_verified"] and b["expiry"]]
+
+            def units(after: float) -> int:
+                on = local_date(now + timedelta(days=after)).isoformat()
+                return sum(b["qty"] for b in held if b["expiry"] >= on)
+
+            def chance(after: float) -> float:
+                return poisson_above(rate["rate"] * after, units(after) - info["required"])
+
+            act = likely = None
+            for step in range(days * 4 + 1):
+                p = chance(step / 4)
+                if act is None and p >= cfg.settings["alert_probability"]:
+                    act = step / 4
+                if p >= 0.5:
+                    likely = step / 4
+                    break
+            at = lambda d: None if d is None else (now + timedelta(days=d)).isoformat()
+            result.append({
+                "item": item, "location": ward, "usable": units(0),
+                "required": info["required"], "rate": rate["rate"],
+                "act_by": at(act), "likely": at(likely), "likely_days": likely,
+                "within_7_days": chance(7), "expiry_matters": units(days) < units(0),
+                "basis": rate["basis"], "includes_simulated": rate["includes_simulated"]})
+    result.sort(key=lambda r: (r["likely_days"] is None, r["likely_days"] or 0,
+                               -r["within_7_days"]))
+    return result
+
+
+def trends(conn, cfg: Config, now: datetime) -> list[dict]:
+    """Units used per week over four weeks, oldest first, for the whole building."""
+    result = []
+    for item in cfg.items:
+        totals = [sum(used_in_window(conn, item, w, now, 7 * n) for w in wards(cfg))
+                  for n in range(5)]
+        weeks = [totals[n] - totals[n - 1] for n in range(4, 0, -1)]
+        before = sum(weeks[:3]) / 3
+        change = weeks[3] - before
+        direction = ("rising" if change >= 2 and weeks[3] > before * 1.25
+                     else "falling" if change <= -2 and weeks[3] < before * 0.75
+                     else "steady")
+        result.append({"item": item, "weeks": weeks, "direction": direction})
+    return result

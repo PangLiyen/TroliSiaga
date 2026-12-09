@@ -37,8 +37,36 @@ function hourPanel(s, name) {
     el("details", { id: "hour-table", open: document.getElementById("hour-table")?.open },
       el("summary", {}, "Show as a table"),
       table(["Hour", ...wards.map(([k]) => name(k))],
-        Array.from({ length: 24 }, (_, h) => [clock(h), ...wards.map(([, w]) => w.hours[h])]), "", true)));
+        Array.from({ length: 24 }, (_, h) => [clock(h), ...wards.map(([, w]) => w.hours[h])]))));
 }
+
+const day = (iso) => new Date(iso).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+
+// When each trolley is expected to run short, soonest first.
+function timelinePanel(s, name) {
+  const soon = s.timeline.filter((r) => r.likely);
+  const card = (r) => {
+    const colour = r.likely_days === 0 ? "red" : r.likely_days <= 3 ? "amber" : "plain";
+    return el("div", { class: "card edge-" + colour },
+      el("div", {}, el("strong", {}, s.items[r.item].name), " · " + name(r.location)),
+      el("p", { class: "big" }, r.likely_days === 0 ? "Short now"
+        : "Likely short in " + (r.likely_days < 1 ? "under a day" : Math.round(r.likely_days) + " day(s)")),
+      el("div", {}, r.likely_days === 0 ? r.usable + " usable, " + r.required + " required"
+        : "About " + day(r.likely) + ". Restock by " + day(r.act_by) + "."),
+      el("div", { class: "muted" }, percent(r.within_7_days) + " chance within 7 days" + (r.expiry_matters ? " · includes expiry" : "")));
+  };
+  return panel("When shortages are expected",
+    el("p", { class: "muted" }, "Statistical forecast from use rates, next 30 days. ",
+      s.timeline.some((r) => r.includes_simulated) ? [sim(true), " Based partly on seeded history."] : null),
+    soon.length ? el("div", { class: "cards" }, soon.slice(0, 6).map(card)) : el("p", {}, "No shortage expected in 30 days."),
+    soon.length > 6 ? el("details", { id: "later", open: document.getElementById("later")?.open },
+      el("summary", {}, soon.length - 6 + " more"), el("div", { class: "cards" }, soon.slice(6).map(card))) : null);
+}
+
+const trendPanel = (s) => fold("trends", "Weekly use trend, whole building",
+  el("p", { class: "muted" }, sim(true), " Units used in each of the last four weeks, oldest first."),
+  table(["Item", "3 weeks ago", "2 weeks ago", "Last week", "This week", "Trend"], s.trends.map((t) => [s.items[t.item].name,
+    ...t.weeks, { rising: tag("↑ rising", "amber"), falling: tag("↓ falling"), steady: tag("→ steady") }[t.direction]])));
 
 async function render() {
   const s = await loadState();
@@ -91,7 +119,7 @@ async function render() {
   const stat = (title, n, colour, target) => el("a", { class: "stat edge-" + (n ? colour : "green"), href: "#" + target },
     el("span", { class: "muted" }, title), el("strong", {}, String(n)));
   const section = (id, node) => { node.id = id; return node; };
-  content.replaceChildren(
+  swap(content,
     el("div", { class: "stats" },
       stat("Trolleys not ready", trolleys.filter((t) => t.state !== "ready").length, "amber", "places"),
       stat("Shortage alerts", alerts.length, "amber", "shortage"),
@@ -103,6 +131,8 @@ async function render() {
     section("escalate", panel("No safe source: escalate",
       table(["Location", "Item", "Units"], s.escalations.map((e) => [name(e.location), item(e.item), e.qty]), "None."))),
     section("stalled", panel("Stalled transfers", table(["From", "To", "Sent", "Last heard in", "Items"], stalled, "None."))),
+    timelinePanel(s, name),
+    trendPanel(s),
     trackingPanel(s.tracking),
     hourPanel(s, name),
     panel("Move before expiry (suggestions)", moves.length ? nameField() : null,
@@ -114,7 +144,7 @@ async function render() {
       table(["Item", ...Object.keys(s.trolleys).map(name)], usage)),
     fold("movement", "Recent movement", table(["When", "What", "Item", "Qty", "From → to", "Who"], s.events.map((e) => [when(e.ts),
       el("span", {}, e.type.replace("_", " "), e.reason ? " (" + e.reason + ")" : "", sim(e.simulated)),
-      item(e.item) + (e.lot ? " " + e.lot : ""), e.qty, name(e.from) + (e.to ? " → " + name(e.to) : ""), e.who]), "Nothing yet.", true)),
+      item(e.item) + (e.lot ? " " + e.lot : ""), e.qty, name(e.from) + (e.to ? " → " + name(e.to) : ""), e.who]), "Nothing yet.")),
     el("p", {}, el("button", { onclick: () => {
       if (confirm("Erase everything and load the simulated starting scene?"))
         act(async () => { await post("/api/demo/reset"); await render(); }, "Demo scene reset.");

@@ -129,6 +129,31 @@ simulate = lambda: subprocess.run(
     check=True, capture_output=True)
 
 
+ACCESS = """(() => {
+  const out = [];
+  for (const e of document.querySelectorAll('body *')) {
+    const style = getComputedStyle(e);
+    if (/(auto|scroll)/.test(style.overflowX) && e.scrollWidth > e.clientWidth + 1) out.push('sideways scroll in ' + e.tagName + '.' + e.className);
+  }
+  for (const e of document.querySelectorAll('input,select,button,summary,nav a')) {
+    const box = e.getBoundingClientRect();
+    if (!box.width || e.closest('.visually-hidden') || e.classList.contains('visually-hidden')) continue;
+    const name = e.getAttribute('aria-label') || e.labels?.[0]?.textContent || e.textContent || e.placeholder;
+    if (!name || !name.trim()) out.push('unnamed ' + e.tagName);
+    if (box.height < 44) out.push('small ' + e.tagName + ' ' + Math.round(box.height) + 'px ' + (name || '').trim().slice(0, 20));
+  }
+  const lum = c => { const [r, g, b] = c.match(/[\\d.]+/g).slice(0, 3).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+  const back = e => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)') return c; } return 'rgb(255,255,255)'; };
+  for (const e of document.querySelectorAll('body *')) {
+    if (e.disabled || !e.getBoundingClientRect().width || e.closest('.visually-hidden,.skip,option')) continue;
+    if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+    const [a, b] = [lum(getComputedStyle(e).color), lum(back(e))].sort((x, y) => y - x);
+    if ((a + .05) / (b + .05) < 4.5) out.push('low contrast: ' + e.textContent.trim().slice(0, 20));
+  }
+  return [...new Set(out)].slice(0, 8).join('; ');
+})()"""
+
+
 async def journey():
     urllib.request.urlopen(urllib.request.Request(URL + "/api/demo/reset", method="POST"))
     async with Browser() as b:
@@ -141,16 +166,18 @@ async def journey():
         await runner.see("stalled")
         await nurse.go(URL + "/scan")
         await nurse.see("Photograph the drawer")
+        await nurse.upload(f"{ROOT}/data/demo/sample1-full-drawer.jpg")
+        await nurse.see("Saved automatically")
+        step("clean drawer saved itself after agreeing with MOR")
+        await nurse.go(URL + "/scan")
         await nurse.upload(f"{ROOT}/data/demo/sample2-problem-drawer.jpg")
         await nurse.see("Review before saving")
         await nurse.click("Confirm and save")
-        await nurse.see("Pharmacy has a request")
-        step("scan of problem drawer saved; pharmacy request raised")
-        await runner.see("Waiting for the pharmacy")
-        step("runner sees the request waiting, without reloading")
+        await nurse.see("Pharmacy stock reserved")
+        step("problem drawer held for a person, then saved; agent reserved pharmacy stock")
         pharmacy = await b.tab("pharmacy")
         await pharmacy.go(URL + "/pharmacy")
-        await pharmacy.click("Approve and pick")
+        await pharmacy.see("reserved by agent")
         await runner.see("ready to collect")
         await runner.see("Transfer alert")
         await runner.see("urgent")
@@ -178,9 +205,6 @@ async def journey():
         step("further reports changed no stock")
         await nurse.go(URL + "/scan")
         await nurse.upload(f"{ROOT}/data/demo/sample3-after-delivery.jpg")
-        await nurse.see("Review before saving")
-        await nurse.shot(f"{SHOTS}/scan-review.png")
-        await nurse.click("Confirm and save")
         await nurse.see("Arrival confirmed for transfer #2")
         await runner.wait("!document.body.innerText.includes('#2 ')", "task to clear")
         step("photo confirms arrival; the runner task clears")
@@ -212,16 +236,21 @@ async def journey():
         step("search box lists all items; choosing one shows that item only")
         for name, path in (("scan", "/scan"), ("dashboard", "/dashboard"), ("pharmacy", "/pharmacy"),
                            ("runner", "/runner"), ("find", "/find?q=atropine"), ("metrics", "/metrics")):
-            for width, height in ((390, 844), (1280, 900)):
+            for width, height in ((320, 700), (390, 844), (1280, 900)):
                 await nurse.size(width, height)
                 await nurse.go(URL + path)
                 await asyncio.sleep(0.8)
-                wide = await nurse.js("document.documentElement.scrollWidth - innerWidth")
+                # An emulated phone widens itself to fit: compare with the width asked for.
+                wide = await nurse.js("document.documentElement.scrollWidth") - width
+                # No sideways scroll anywhere, and every control has a name and a usable size.
+                bad = await nurse.js(ACCESS)
+                if bad:
+                    problems.append((name, f"width {width}: {bad}"))
                 stray = await nurse.js("/(^|\\n)\\s*(null|undefined|NaN|\\[object [^\\]]*\\])\\s*($|\\n)/.test(document.body.innerText)")
                 if wide > 1 or stray:
                     problems.append((name, f"width {width}: overflow {wide}px, stray text {stray}"))
                 await nurse.shot(f"{SHOTS}/{name}-{width}.png")
-        step("all six pages at phone and desktop width")
+        step("all six pages at 320, 390 and 1280 px: no sideways scroll, controls named and large enough")
     print("browser problems:", problems or "none")
     return not problems
 

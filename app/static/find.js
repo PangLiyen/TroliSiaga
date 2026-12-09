@@ -37,13 +37,22 @@ async function render() {
       ]), "No stock recorded. That does not mean none exists: it has not been scanned."));
   });
 
+  const library = !query && !chosen ? await api("/api/mor") : null;
   const content = document.getElementById("content");
-  content.replaceChildren(
+  swap(content,
     el("label", {}, "I am at ", picker),
-    !query && !chosen ? el("p", {}, "Choose an item from the search box above, or type its name.")
+    !query && !chosen ? [el("p", {}, "Choose an item from the search box above, or type its name."), morPanel(library)]
       : groups.length ? el("div", {}, groups) : el("p", {}, "No item on the list matches “" + (query || chosen) + "”."),
     openTrace.key ? tracePanel() : "");  // replaceChildren would print null as text
 }
+
+// MOR: what the agent cross-checks every scan against.
+const morPanel = (m) => panel("MOR reference library",
+  el("p", { class: "muted" }, "A scan saves itself only when name, strength, lot and expiry agree with this list. Prototype data, not a real formulary."),
+  table(["Item", "Also written", "Pharmacy stock", "Registered lots"], m.items.map((i) => [i.name + " " + i.strength,
+    i.aliases.join(", ") || "-", i.store_units + " usable",
+    i.lots.map((l) => l.lot + " (" + l.expiry.join(", ") + ")").join("; ") || "none"])),
+  el("p", { class: "muted" }, "Never accepted, however similar: " + m.never_accepted.join(", ") + "."));
 
 // --- trace one lot ------------------------------------------------------------
 // Read-only: shows what the event log says happened to this lot, and what is

@@ -13,7 +13,9 @@ async function render() {
     el("div", { class: "card edge-" + (t.stalled ? "red" : t.status === "arrived" ? "green" : "plain") },
       el("strong", {}, "#" + t.id + " " + name(t.source) + " → " + name(t.destination)), " ", sim(t.simulated),
       el("div", {}, tag(t.status.replace("_", " "), t.status === "arrived" ? "green" : ""),
-        t.stalled ? tag("stalled", "red") : null),
+        t.stalled ? tag("stalled", "red") : null,
+        t.auto_reserved && t.status === "picked" ? tag("reserved by agent", "green") : null),
+      t.auto_reserved && t.status === "picked" ? el("p", {}, "Put these lots out for the runner.") : null,
       el("ul", {}, t.lines.map((l) => el("li", {}, l.qty + " × " + s.items[l.item].name + " " + s.items[l.item].strength))),
       t.units.map((u) => el("div", {}, "Take lot " + u.lot + ", expires " + u.expiry + ", " + u.qty + " unit(s)" +
         (u.drawer ? " from drawer " + u.drawer : ""))),
@@ -25,7 +27,7 @@ async function render() {
   const sorted = [...s.transfers].sort((a, b) => order[a.status] - order[b.status] || b.id - a.id);
   const open = sorted.filter((t) => t.status !== "arrived");
   const done = sorted.filter((t) => t.status === "arrived");
-  document.getElementById("content").replaceChildren(nameField(),
+  swap(document.getElementById("content"), nameField(),
     open.length ? el("div", { class: "cards" }, open.map(card)) : el("p", {}, "No open transfers."),
     done.length ? fold("arrived", "Arrived (" + done.length + ")", el("div", { class: "cards" }, done.map(card))) : "");
 }

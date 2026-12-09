@@ -8,7 +8,7 @@ Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-s
 - **Done:** milestones 1-4. 154 tests pass. The five known bugs are fixed and pushed.
 - **Added:** lot tracing on the Find page (`GET /api/trace`), merged and deployed. It goes beyond the
   spec (§0 says build only what is listed). The panel has not been checked in a browser here.
-- **Hosted:** https://trolisiaga.vercel.app. A push does not update it: run `npx vercel --prod`. It can run several
+- **Hosted:** https://trolisiaga.vercel.app. A push to `main` redeploys it and resets its data. It can run several
   copies with separate data, so it does not meet the "one instance" requirement ([DEPLOY.md](DEPLOY.md)).
   A timing seen there earlier in the day was gone by the evening.
 - **Part done:** milestone 5 (labels and accuracy script ready; two iPhone photos of a screen tried,
@@ -23,6 +23,12 @@ Deadline: **Thu 10 Dec 2026, 12:00 MYT**. Section numbers (§) refer to [build-s
 - The live camera goes beyond §11 (file input), which is kept as the fallback. No video leaves the device.
 - **Biggest risks:** the hosting losing data during the demo, and reading is untested on paper.
 - **Waiting on you:** submission format, hosting, printing and photos.
+
+## Added Wed 9 Dec
+- [x] Agent: self-saving clean scans and pharmacy reservation, checked against MOR (spec §15)
+- [x] Design system, no horizontal scroll, WCAG 2.2 AA as target ([DESIGN.md](DESIGN.md))
+- [x] Shortage timing and weekly trend on the dashboard
+- [ ] **[you]** Screen reader and real-phone test
 
 ## Do early [you]
 - [ ] Find out what AI NXT needs submitted (repo, video, slides, live link). The spec does not say.

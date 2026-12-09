@@ -4,11 +4,11 @@ let check = null; // { id, review, rows }
 const content = document.getElementById("content");
 const scanBox = el("section", { class: "panel review", hidden: true });
 const trolleyBox = el("section", { class: "panel" });
-const timingBox = el("section", { class: "panel" });
-const modeSelect = el("select", { onchange: () => reset() },
+const timingBox = el("details", { class: "panel" });
+const modeSelect = el("select", { "aria-label": "Check type", onchange: () => reset() },
   el("option", { value: "check" }, "Routine check"),
   el("option", { value: "after_use" }, "Trolley was used"));
-const placeSelect = el("select", { onchange: () => reset() });
+const placeSelect = el("select", { "aria-label": "Drawer", onchange: () => reset() });
 const photoInput = el("input", { type: "file", accept: "image/*", capture: "environment",
   class: "visually-hidden", onchange: () => act(async () => {
     const file = photoInput.files[0];
@@ -85,6 +85,7 @@ async function upload(file) {
     if (!check) await startCheck();
     const form = new FormData();
     form.append("photo", file);
+    form.append("auto", "true"); // the agent saves it only if everything agrees with MOR
     const label = network(); // as it was when the photo was sent
     const started = performance.now();
     const tick = () => {
@@ -103,6 +104,13 @@ async function upload(file) {
       photo_network_ms: Math.max(roundTrip - review.server_ms, 0), photo_bytes: file.size } };
     clearInterval(clock);
     sendTimings(last);
+    if (review.saved) {
+      const units = review.units.reduce((n, u) => n + u.qty, 0);
+      busy = false;
+      await saved(review.saved, "Saved automatically: " + units + " units agree with MOR.");
+      trolleyBox.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
     check.review = review;
     check.rows = review.units.map((u) => ({ ...u }));
     check.notSeen = review.not_seen;
@@ -138,7 +146,7 @@ const choice = el("div", { class: "segmented", role: "group", "aria-label": "Thi
 const shown = Object.fromEntries(MEASURES.map(([, kind]) => [kind, el("strong", {}, "–")]));
 const note = el("p", { class: "muted" }, "No photo sent from this device yet.");
 const medianBox = el("div");
-timingBox.append(el("h2", {}, "Network timings"),
+timingBox.append(el("summary", {}, "Network timings (for testing)"),
   el("p", { class: "muted" }, "Pick what this device is on; a web page cannot detect it. Tap it again to stop."), choice,
   el("div", { class: "stats three" }, MEASURES.map(([title, kind]) =>
     el("div", { class: "stat" }, el("span", { class: "muted" }, title), shown[kind]))),
@@ -218,44 +226,63 @@ async function byHand() {
 
 const blankRow = () => ({ item: Object.keys(state.items)[0], lot: "", expiry: "", qty: 1 });
 
+// After a save, by the agent or by a person: show the trolley and what happens next.
+async function saved(done, lead) {
+  reset();
+  localStorage.setItem("trolley", done.location);
+  await refresh();
+  show(lead +
+    (done.used_since_photo ? " " + done.used_since_photo + " unit(s) used after the photo were taken off." : "") +
+    (done.arrived.length ? " Arrival confirmed for transfer #" + done.arrived.join(", #") + "." : "") +
+    (done.reserved.length ? " Pharmacy stock reserved: ready to collect."
+      : done.transfer_requests.length ? " Pharmacy has a request." : ""));
+}
+
 function drawReview() {
   const r = check.review;
   const located = r ? r.location : placeSelect.value && split(placeSelect.value).location;
-  const field = (row, key, attrs) => el("input", { ...attrs, value: row[key] || "",
+  const holds = r ? r.holds : [];
+  const label = (row) => state.items[row.item].name;
+  const field = (row, key, what, attrs) => el("input", { ...attrs, "aria-label": what + " of " + label(row), value: row[key] || "",
     oninput: (e) => { row[key] = key === "qty" ? Number(e.target.value) : e.target.value; } });
-  const rows = check.rows.map((row, i) => [
-    el("select", { onchange: (e) => { row.item = e.target.value; } }, Object.entries(state.items).map(([k, v]) =>
+  const cells = (row) => [
+    el("select", { "aria-label": "Item", onchange: (e) => { row.item = e.target.value; } }, Object.entries(state.items).map(([k, v]) =>
       el("option", { value: k, selected: k === row.item }, v.name + " " + v.strength))),
-    field(row, "lot", { size: 8 }),
-    el("span", {}, field(row, "expiry", { type: "date" }), row.expiry ? null : tag("not read", "amber")),
-    field(row, "qty", { type: "number", min: 1, style: "width:4rem" }),
+    field(row, "lot", "Lot", { size: 8 }),
+    el("span", {}, field(row, "expiry", "Expiry", { type: "date" }), row.expiry ? null : tag("not read", "amber")),
+    field(row, "qty", "Units", { type: "number", min: 1, style: "width:5rem" }),
     el("span", {}, row.strength_read === false ? tag("strength not read: check it", "amber") : null,
-      el("button", { onclick: () => { check.rows.splice(i, 1); drawReview(); } }, "Remove")),
-  ]);
+      el("button", { "aria-label": "Remove " + label(row), onclick: () => { check.rows.splice(check.rows.indexOf(row), 1); drawReview(); } }, "Remove")),
+  ];
+  // Only what the agent could not accept is opened up. The rest is folded away.
+  const doubtful = (row) => !r || row.strength_read === undefined ||
+    holds.some((h) => h.item === row.item && h.lot === row.lot && h.expiry === row.expiry);
+  const list = (rows, empty) => table(["Item", "Lot", "Expiry", "Units", ""], rows.map(cells), empty);
+  const open = check.rows.filter(doubtful);
+  const matched = check.rows.filter((row) => !doubtful(row));
 
   const explain = {};  // only the items listed below are sent
   const afterUse = modeSelect.value === "after_use";
   const notSeen = check.notSeen.map((m) => {
     explain[m.item] = check.explain[m.item] = check.explain[m.item] || { used: 0, moved: 0, error: 0 };
-    const count = (key) => el("label", {}, " " + key + " ", el("input", { type: "number", min: 0, max: m.missing, value: explain[m.item][key],
-      style: "width:4rem", oninput: (e) => { explain[m.item][key] = Number(e.target.value); } }));
+    const count = (key) => el("label", {}, key + " ", el("input", { type: "number", min: 0, max: m.missing, value: explain[m.item][key],
+      style: "width:5rem", oninput: (e) => { explain[m.item][key] = Number(e.target.value); } }));
     return el("div", {}, el("strong", {}, state.items[m.item].name + ": "),
-      m.recorded + " recorded, " + m.seen + " seen. ", afterUse ? [count("used"), count("moved"), count("error")] : null);
+      m.recorded + " recorded, " + m.seen + " seen. ", afterUse ? el("div", { class: "actions" }, count("used"), count("moved"), count("error")) : null);
   });
 
-  const choose = located ? null : el("select", { id: "late-place", onchange: (e) => { check.place = e.target.value; } },
+  const choose = located ? null : el("select", { id: "late-place", "aria-label": "Drawer", onchange: (e) => { check.place = e.target.value; } },
     el("option", { value: "" }, "choose the drawer…"),
-    places().map(([v, label]) => el("option", { value: v, selected: v === check.place }, label)));
+    places().map(([v, text]) => el("option", { value: v, selected: v === check.place }, text)));
 
-  const confirmButton = el("button", { class: "primary", onclick: () => act(async () => {
+  const confirmButton = el("button", { class: "primary wide", onclick: () => act(async () => {
     let target = {};
     if (!located) {
       if (!choose.value) throw new Error("No marker was found. Choose the drawer.");
       target = split(choose.value);
     }
     const units = check.rows.map((u) => ({ item: u.item, lot: u.lot || null, expiry: u.expiry || null, qty: u.qty }));
-    const total = units.reduce((n, u) => n + u.qty, 0);
-    if (!confirm("Record " + total + " unit(s) as the whole content of this drawer?")) return;
+    if (!units.length && !confirm("Record this drawer as empty?")) return;
     let done;
     try {
       done = await post("/api/checks/" + check.id + "/confirm", { units, who: who(), reductions: explain, ...target });
@@ -263,47 +290,50 @@ function drawReview() {
       if (error.body && error.body.not_seen) { check.notSeen = error.body.not_seen; drawReview(); }
       throw error;
     }
-    reset();
-    localStorage.setItem("trolley", done.location);
-    await refresh();
-    show("Saved." + (done.used_since_photo ? " " + done.used_since_photo + " unit(s) used after the photo were taken off." : "") + (done.arrived.length ? " Arrival confirmed for transfer #" + done.arrived.join(", #") + "." : "") +
-      (done.transfer_requests.length ? " Pharmacy has a request." : ""));
+    await saved(done, "Saved.");
   }) }, "Confirm and save");
 
+  const why = (h) => (h.item ? state.items[h.item].name + (h.lot ? " lot " + h.lot : "") + ": " : h.text ? "\u201c" + h.text + "\u201d: " : "") + h.reason;
   scanBox.hidden = false;
-  scanBox.replaceChildren(
-    el("h2", {}, "3 · Review before saving"),
+  swap(scanBox,
+    el("h2", {}, "Review before saving"),
     el("p", {}, r ? (r.location ? state.locations[r.location].name + ", drawer " + r.drawer : "No location marker found") +
       ". " + r.photos + " photo(s) read. Nothing is saved yet." : "Entered by hand. This cannot confirm an arrival."),
-    r && r.unread.length ? el("div", { class: "notice" }, el("strong", {}, "Not read (add by hand if present):"),
-      r.unread.map((u) => el("div", {}, u.text + " (" + u.reason + ")"))) : "",
-    table(["Item", "Lot", "Expiry", "Units", ""], rows, "No units. Add them by hand if the drawer is not empty."),
-    el("button", { onclick: () => { check.rows.push(blankRow()); drawReview(); } }, "Add a row"),
+    holds.length ? el("div", { class: "notice" }, el("strong", {}, "The agent stopped. Please check:"),
+      el("ul", {}, holds.map((h) => el("li", {}, why(h))))) : "",
+    open.length || !matched.length ? list(open, "No units. Add them by hand if the drawer is not empty.") : "",
+    matched.length ? el("details", {}, el("summary", {}, matched.reduce((n, u) => n + u.qty, 0) + " units agree with MOR"), list(matched)) : "",
+    el("div", { class: "actions" }, el("button", { onclick: () => { check.rows.push(blankRow()); drawReview(); } }, "Add a row"),
+      el("button", { onclick: reset }, "Discard")),
     notSeen.length ? el("div", {}, el("h2", {}, "Recorded before, not seen now"), notSeen,
       el("p", {}, afterUse ? "Say what happened to each one." : "These are logged as not seen, not as used.")) : "",
-    el("div", { class: "actions" }, choose, confirmButton, el("button", { onclick: reset }, "Discard")));
+    el("div", { class: "actions" }, choose), confirmButton);
 }
+
+// On a phone the whole trolley should fit in few screens: two lines per item.
+const compact = (node) => { node.classList.add("compact"); return node; };
 
 function drawTrolley() {
   const current = localStorage.getItem("trolley") || Object.keys(state.trolleys)[0];
   const trolley = state.trolleys[current];
   if (!trolley) return;
-  const picker = el("select", { onchange: (e) => { localStorage.setItem("trolley", e.target.value); drawTrolley(); } },
+  const picker = el("select", { "aria-label": "Trolley", onchange: (e) => { localStorage.setItem("trolley", e.target.value); drawTrolley(); } },
     Object.keys(state.trolleys).map((k) => el("option", { value: k, selected: k === current }, state.locations[k].name)));
   const loc = state.locations[current];
-  trolleyBox.replaceChildren(
-    el("h2", {}, "Record use and sign off"), picker, " ", statusTag(trolley.state),
-    loc.stale ? tag("stale", "amber") : "", " " + age(loc.age_hours),
-    table(["Item", "Present", "Status", ""], trolley.items.map((i) => [
+  swap(trolleyBox,
+    el("h2", {}, "Record use and sign off"), picker,
+    el("p", { class: "big" }, statusTag(trolley.state), loc.stale ? tag("stale", "amber") : "", " " + age(loc.age_hours)),
+    compact(table(["Item", "Present", "Status", ""], trolley.items.map((i) => [
       state.items[i.item].name, i.present + " / " + i.required,
       el("span", {}, i.flags.length ? i.flags.map(statusTag) : statusTag("ok")),
-      el("button", { onclick: () => act(async () => {
-        await post("/api/usage", { item: i.item, location: current, qty: 1, who: who() });
+      el("button", { "aria-label": "Used 1 " + state.items[i.item].name, onclick: () => act(async () => {
+        const result = await post("/api/usage", { item: i.item, location: current, qty: 1, who: who() });
         await refresh();
-      }, "Recorded: used 1 " + state.items[i.item].name + ".") }, "Used 1"),
-    ])),
-    trolley.signoff ? el("p", {}, "Signed off by " + trolley.signoff.who + ", " + when(trolley.signoff.at) + ".")
-      : el("button", { class: "primary", disabled: trolley.state !== "awaiting sign-off", onclick: () => act(async () => {
+        show("Recorded: used 1 " + state.items[i.item].name + "." + (result.reserved.length ? " Pharmacy stock reserved: ready to collect." : ""));
+      }) }, "Used 1"),
+    ]))),
+    trolley.signoff ? el("p", { class: "big" }, "Signed off by " + trolley.signoff.who + ", " + when(trolley.signoff.at) + ".")
+      : el("button", { class: "primary wide", disabled: trolley.state !== "awaiting sign-off", onclick: () => act(async () => {
         await post("/api/trolleys/" + current + "/signoff", { who: who() });
         await refresh();
       }, "Signed off.") }, "Sign off as ready"));
@@ -319,15 +349,19 @@ async function refresh() {
   await loadTimings();
 }
 
+openButton.classList.replace("primary", "wide");
 content.replaceChildren(
-  panel("1 · Which drawer", nameField(), el("div", { class: "actions" }, modeSelect, placeSelect)),
-  panel("2 · Photograph the drawer",
-    el("p", { class: "muted" }, "Whole drawer, with its marker, labels upright. The photo is discarded after reading."),
-    liveLine, viewfinder,
-    el("div", { class: "actions" }, openButton, captureButton, closeButton,
-      el("label", { class: "button" }, "Photo from camera app or file", photoInput),
-      el("button", { onclick: () => act(byHand) }, "Enter by hand"))),
+  panel("Photograph the drawer",
+    nameField(),
+    el("p", { class: "muted" }, "Whole drawer, with its marker, labels upright. If everything agrees with MOR it saves itself. The photo is discarded."),
+    viewfinder,
+    el("div", { class: "actions" }, captureButton, closeButton),
+    el("label", { class: "button primary wide" }, "Photo from camera app or file", photoInput),
+    el("div", { class: "actions" }, openButton),
+    el("details", {}, el("summary", {}, "Other options"),
+      el("div", { class: "actions" }, modeSelect, placeSelect, el("button", { onclick: () => act(byHand) }, "Enter by hand")))),
   scanBox, trolleyBox, timingBox);
+timingBox.querySelector("summary").after(liveLine);
 // Never leave the camera running on a page nobody is looking at.
 document.addEventListener("visibilitychange", () => { if (document.hidden) closeCamera(); });
 window.addEventListener("pagehide", closeCamera);

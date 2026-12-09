@@ -1,6 +1,6 @@
 """Replenishment and redistribution. Ordinary code, not AI. See spec section 8.
 
-Nothing here moves stock. It creates requests, which a person approves by picking.
+Nothing here moves stock. It creates requests: see agent.reserve for who picks them.
 """
 import json
 import math

@@ -15,6 +15,8 @@ settings:
   redistribute_min_gain: 0.2
   name_similarity_min: 0.85
   name_similarity_margin: 0.08
+  auto_save_clean_scans: true    # a scan that fully agrees with MOR saves itself
+  auto_reserve_from_store: true  # the agent picks pharmacy stock for system requests
 
 # The tester picks one: a web page cannot detect 5G.
 network_labels: [5G, 4G, Wi-Fi]
@@ -70,6 +72,7 @@ walk_minutes:
 items:
   adrenaline:
     name: Adrenaline
+    aliases: [Epinephrine]
     strength: 1 mg/mL
     drawer: "1"
     required: 5
@@ -106,12 +109,14 @@ items:
     prior_use: { ED: 0.2, WARD5A: 0.05, ICU: 0.3 }
   glucose:
     name: Glucose
+    aliases: [Dextrose]
     strength: "50%"
     drawer: "2"
     required: 2
     prior_use: { ED: 0.3, WARD5A: 0.2, ICU: 0.1 }
   magnesium_sulfate:
     name: Magnesium sulfate
+    aliases: [Magnesium sulphate]
     strength: "50%"
     drawer: "2"
     required: 2

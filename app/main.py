@@ -9,14 +9,14 @@ from datetime import date, datetime
 from statistics import median
 from typing import Annotated, Literal
 
-from fastapi import (Depends, FastAPI, File, HTTPException, Request, UploadFile, WebSocket,
+from fastapi import (Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket,
                      WebSocketDisconnect)
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
-from . import (checks, db, find, forecast, matching, replenish, status, stock, trace,
-               tracking, transfers, vision)
+from . import (agent, checks, db, find, forecast, matching, mor, replenish, status, stock,
+               trace, tracking, transfers, vision)
 from .config import ROOT, Config, get_config
 from .seed import seed
 
@@ -265,6 +265,8 @@ def state(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
                          for w in forecast.wards(cfg)},
             "pharmacy_cover": forecast.pharmacy_cover(conn, cfg, now),
             "expiry_moves": replenish.expiry_moves(conn, cfg, now),
+            "timeline": forecast.timeline(conn, cfg, now),
+            "trends": forecast.trends(conn, cfg, now),
             "escalations": replenish.plan(conn, cfg, now)[1]}
 
 
@@ -272,6 +274,11 @@ def state(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
 def find_stock(q: str = "", here: str | None = None, item: str | None = None,
                conn=Depends(get_conn), cfg: Config = Depends(get_config)):
     return {"query": q, "groups": find.find(conn, cfg, q, here, db.utcnow(), item=item)}
+
+
+@app.get("/api/mor")
+def mor_library(conn=Depends(get_conn), cfg: Config = Depends(get_config)):
+    return mor.library(conn, cfg, db.utcnow())
 
 
 @app.get("/api/items")
@@ -347,7 +354,8 @@ def usage(body: Usage, conn=Depends(get_conn), cfg: Config = Depends(get_config)
         now = db.utcnow()
         stock.record_use(conn, cfg, now=now, **body.model_dump())
         requested = replenish.run(conn, cfg, now)
-    return {"ok": True, "transfer_requests": requested}
+        reserved = agent.reserve(conn, cfg, requested, now)
+    return {"ok": True, "transfer_requests": requested, "reserved": reserved}
 
 
 @app.post("/api/trolleys/{location}/signoff")
@@ -406,8 +414,8 @@ def new_check(body: NewCheck, conn=Depends(get_conn), cfg: Config = Depends(get_
 
 
 @app.post("/api/checks/{check_id}/photos")
-def check_photo(check_id: int, photo: UploadFile = File(...), conn=Depends(get_conn),
-                cfg: Config = Depends(get_config)):
+def check_photo(check_id: int, photo: UploadFile = File(...), auto: bool = Form(False),
+                conn=Depends(get_conn), cfg: Config = Depends(get_config)):
     started = time.monotonic()
     after_event = checks.last_event(conn)  # reading takes a while: note this first
     data = photo.file.read(MAX_PHOTO_BYTES + 1)
@@ -422,8 +430,22 @@ def check_photo(check_id: int, photo: UploadFile = File(...), conn=Depends(get_c
     with db.transaction(conn):
         checks.add_photo(conn, cfg, check_id=check_id, reading=reading, markers=markers,
                          after_event=after_event)
-        review = checks.review(conn, cfg, check_id, db.utcnow())
+        now = db.utcnow()
+        review = checks.review(conn, cfg, check_id, now)
+        review["holds"] = agent.holds(conn, cfg, review, now)
+        review["saved"] = None
+        if auto and not review["holds"] and cfg.settings.get("auto_save_clean_scans"):
+            who = conn.execute("SELECT who FROM checks WHERE id=?", (check_id,)).fetchone()[0]
+            review["saved"] = _save(conn, cfg, check_id, now, units=review["units"], who=who)
     return {**review, "server_ms": (time.monotonic() - started) * 1000}
+
+
+def _save(conn, cfg: Config, check_id: int, now: datetime, **data) -> dict:
+    """Record a drawer, raise what is short and reserve it. Inside a transaction."""
+    result = checks.confirm(conn, cfg, check_id=check_id, now=now, **data)
+    result["transfer_requests"] = replenish.run(conn, cfg, now)
+    result["reserved"] = agent.reserve(conn, cfg, result["transfer_requests"], now)
+    return result
 
 
 @app.post("/api/checks/{check_id}/confirm")
@@ -432,9 +454,7 @@ def confirm_check(check_id: int, body: Confirmation, conn=Depends(get_conn),
     now = db.utcnow()
     data = body.model_dump(mode="json")
     with db.transaction(conn):
-        result = checks.confirm(conn, cfg, check_id=check_id, now=now, **data)
-        result["transfer_requests"] = replenish.run(conn, cfg, now)
-    return result
+        return _save(conn, cfg, check_id, now, **data)
 
 
 @app.post("/api/demo/reset")

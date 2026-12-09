@@ -149,6 +149,9 @@ def listing(conn, cfg: Config, now: datetime) -> list[dict]:
             minutes = (now - sent).total_seconds() / 60 * cfg.demo_speed
             transfer["stalled"] = minutes > stalled_after_minutes(
                 cfg, transfer["source"], transfer["destination"])
+        transfer["auto_reserved"] = bool(transfer["picked_at"] and conn.execute(
+            "SELECT 1 FROM events WHERE type='picked' AND who='agent' AND ts=?",
+            (transfer["picked_at"],)).fetchone())
         transfer["units"] = [
             {k: b[k] for k in ("item", "lot", "expiry", "qty", "location", "drawer")}
             for b in _held(conn, transfer["id"])

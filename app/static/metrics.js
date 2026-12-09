@@ -16,7 +16,7 @@ async function render() {
   const m = await api("/api/metrics");
   const recent = m.timings.slice(-10).reverse().map((t) => [new Date(t.ts).toLocaleTimeString(), t.network_label,
     KINDS[t.kind] || t.kind, amount(t.kind, t.value)]);
-  document.getElementById("content").replaceChildren(
+  swap(document.getElementById("content"),
     m.recording ? "" : el("p", { class: "notice" },
       "This server is not recording timings. They are taken on the hosted HTTPS server only."),
     panel("Timings per network, live",

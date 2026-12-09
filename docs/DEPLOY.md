@@ -47,7 +47,7 @@ Any other host that runs a Dockerfile works; set `TROLI_RECORD_METRICS=1`.
   save `/api/metrics` after each measuring session.
 
 ## Collecting timings
-1. On each phone pick **Network** in the header (5G, 4G or Wi-Fi) to match what it is really using.
+1. On each phone pick **Network** at the bottom of the page (5G, 4G or Wi-Fi) to match what it is really using.
 2. 5G-1: take drawer photos on the **Scan** page.
 3. 5G-2: keep **Pharmacy** open and on screen on one phone while another creates a request or sends a transfer.
 4. Keep **Metrics** open on a laptop: it updates as each sample arrives. Repeat on each network, then save `/api/metrics`.

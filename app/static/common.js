@@ -47,17 +47,29 @@ function timingCell(kind, s) {
 const timingTable = (m, kinds) => table(["Measure", ...m.network_labels], kinds.map((kind) => [KINDS[kind],
   ...m.network_labels.map((n) => timingCell(kind, m.summary.find((x) => x.kind === kind && x.network === n)))]));
 
-// On a narrow screen a wide table becomes one block per row, so no column (such as
-// "expired: do not use") is hidden off the side. Pass wide = true to keep it scrolling.
-function table(heads, rows, empty, wide) {
+// Where there is no room a table becomes one block per row, so no column (such as
+// "expired: do not use") is ever hidden off the side. See style.css.
+function table(heads, rows, empty) {
   if (!rows.length) return el("p", {}, empty || "Nothing to show.");
-  return el("div", { class: "scroll" }, el("table", { class: !wide && heads.length > 4 ? "stack" : "" },
-    el("tr", {}, heads.map((h) => el("th", {}, h))),
-    rows.map((cells) => el("tr", {}, cells.map((c, i) => el("td", { "data-label": heads[i] }, c))))));
+  return el("div", { class: "table-wrap" }, el("table", {},
+    el("thead", {}, el("tr", {}, heads.map((h) => el("th", { scope: "col" }, h || el("span", { class: "visually-hidden" }, "Action"))))),
+    el("tbody", {}, rows.map((cells) => el("tr", {}, cells.map((c, i) => el("td", { "data-label": heads[i] }, c)))))));
+}
+
+// Redraw without throwing keyboard and screen-reader users back to the top.
+function swap(node, ...children) {
+  const focused = document.activeElement;
+  const key = (e) => e.id || e.getAttribute("aria-label") || e.textContent.trim();
+  const same = (tagName, text) => [...node.querySelectorAll(tagName)].filter((e) => key(e) === text);
+  const was = focused && focused !== node && node.contains(focused)
+    ? [focused.tagName, key(focused), same(focused.tagName, key(focused)).indexOf(focused)] : null;
+  node.replaceChildren(...children.flat().filter((c) => c !== null && c !== undefined && c !== false && c !== ""));
+  if (was) same(was[0], was[1])[was[2]]?.focus({ preventScroll: true });
 }
 
 function show(text, isError) {
   const box = document.getElementById("message");
+  box.setAttribute("role", isError ? "alert" : "status");
   box.textContent = text;
   box.className = isError ? "error" : "";
   box.hidden = !text;
@@ -116,12 +128,12 @@ async function networkPicker() {
     onchange: () => setNetwork(picker.value) },
     el("option", { value: "" }, "Network: not set"),
     network_labels.map((n) => el("option", { value: n, selected: n === network() }, "Network: " + n)));
-  document.querySelector("header").append(picker);
-  const unset = el("p", { class: "notice" }, "Pick this device's network above, or its timings are not recorded.");
+  document.querySelector("footer").prepend(el("p", {}, picker));
+  const unset = el("p", { class: "notice" }, "Pick this device's network at the bottom of the page, or its timings are not recorded.");
   // The Metrics page only shows results, so it needs no label of its own.
   const check = () => { unset.hidden = !recording || !!picker.value || location.pathname === "/metrics"; };
   window.addEventListener("network", () => { picker.value = network(); check(); });
-  document.querySelector("header").after(unset);
+  document.querySelector("footer").prepend(unset);
   check();
 }
 networkPicker().catch(() => {});

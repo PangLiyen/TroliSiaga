@@ -71,7 +71,7 @@ flowchart LR
   end
   db[(SQLite: batches and event log)]
   scan -- drawer photo --> reading --> matching --> rules
-  pharmacy -- pick and send --> rules
+  pharmacy -- send --> rules
   rules <--> db
   forecast --> rules
   rules -- live updates --> dashboard
@@ -83,10 +83,10 @@ flowchart LR
 
 1. **Photograph:** a nurse photographs a drawer. A printed marker identifies which one.
 2. **Read:** OCR on the server reads name, strength, lot and expiry. The photo is discarded.
-3. **Review:** the nurse corrects the result. Nothing changes until it is confirmed.
+3. **Cross-check:** the agent compares each unit with MOR, the reference library: name, strength, lot and expiry. If everything agrees and nothing recorded is missing, the scan saves itself. Otherwise it stops, says why, and a nurse reviews.
 4. **Assess:** each item is marked expired, short, at risk, unverified, expiring or OK.
-5. **Request:** a shortage creates a request to the pharmacy, or to a ward that can safely spare stock. With no safe source, it is escalated.
-6. **Move:** the pharmacy picks it, earliest acceptable expiry first. A runner's phone shows what to collect, from where and where to take it. A transfer that takes too long is flagged as stalled.
+5. **Request and reserve:** a shortage creates a request. The agent reserves pharmacy stock for it, earliest acceptable expiry first. Taking stock from another ward still needs a person; with no safe source, it is escalated.
+6. **Move:** a runner's phone shows what to collect, from where and where to take it. A transfer that takes too long is flagged as stalled.
 7. **Arrive:** only a photo at the destination, matching item and lot, confirms arrival.
 8. **Sign off:** a named nurse signs off. Any use, scan or removal cancels it.
 
@@ -105,10 +105,11 @@ sequenceDiagram
   actor Pharmacy
   actor Runner
   Nurse->>App: Photo of a drawer
-  App-->>Nurse: What was read, and what was not
-  Nurse->>App: Confirm
-  App->>Pharmacy: Transfer request for what is short
-  Pharmacy->>App: Approve and pick
+  App->>App: Cross-check with MOR
+  App-->>Nurse: Saved, or what needs checking
+  Nurse->>App: Confirm exceptions only
+  App->>App: Reserve pharmacy stock
+  App->>Pharmacy: Put these lots out
   App->>Runner: Delivery ready to collect
   Runner->>App: Collected, on my way
   App-->>Nurse: Shown as in transit
@@ -133,7 +134,9 @@ sequenceDiagram
 | <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white" alt="" /> | **Docker and Vercel** | The hosted container |
 | <img src="https://img.shields.io/badge/pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white" alt="" /> | **pytest and GitHub Actions** | Automated tests |
 
-Name matching, date parsing, status and routing are ordinary code, not AI.
+The agent, name matching, date parsing, status and routing are ordinary rules, not AI. The agent never signs off a trolley or confirms an arrival without a photo. It can be switched off in `config.yaml`.
+
+The dashboard also forecasts **when** each trolley is likely to run short in the next 30 days, and shows weekly use. Pages follow the [design system](docs/DESIGN.md): no horizontal scrolling, large targets, and WCAG 2.2 AA as the target (not audited).
 
 ### Role of 5G
 
@@ -177,7 +180,7 @@ A push to `main` rebuilds the live site, which resets its demo data and timings.
 | Runner tasks and use by hour | **Works** |
 | Gateway reporting | **Simulated**: the intake works, there is no gateway hardware |
 | Label reading and drawer markers | **Works** on generated sheets |
-| All six pages | **Works**, checked in headless Chrome at phone and desktop width |
+| All six pages | **Works**, checked in headless Chrome at 320, 390 and 1280 px |
 | Hosted with HTTPS | **Live**, with the limits above |
 | Reading accuracy on printed labels | Not yet measured |
 | Network timings on 5G, 4G and Wi-Fi | Not yet measured |
@@ -211,9 +214,9 @@ make reset    # in a second terminal: seed the simulated starting scene
 Try the demo without a printer:
 
 1. `make samples`, and `make simulate` in another terminal to see trolleys and deliveries move.
-2. Reset the demo. On **Scan**, upload `sample1` and then `sample2` from `data/demo/`, confirming each.
-3. On **Pharmacy**, tap **Approve and pick**. On **Runner**, tap **Collected, on my way** (this button shows only until the delivery is sent).
-4. Upload `sample3` and confirm: the arrival is recorded. Sign off.
+2. Reset the demo. On **Scan**, upload `sample1` from `data/demo/`: it saves itself. Upload `sample2`: the agent stops and says why; tap **Confirm and save**.
+3. Pharmacy stock is now reserved. On **Runner**, tap **Collected, on my way**.
+4. Upload `sample3`: it saves itself and records the arrival. Sign off.
 
 Try a scan with prop labels:
 
@@ -241,7 +244,9 @@ AirDropped iPhone photos are HEIC; convert with `sips -s format jpeg IN.heic --o
 ## Trust assumptions and limits
 
 - **Not clinical:** items, quantities and use rates are illustrative, not a clinical checklist or validated facts.
-- **Reading:** OCR can miss or misread a label. A person reviews every result, and a doubtful name is left unread.
+- **Reading:** OCR can miss or misread a label. A scan that agrees with MOR is saved without review, so a misread that happens to match a registered lot would not be caught. Accuracy on printed labels is not yet measured.
+- **MOR:** prototype data built from `config.yaml` and the app's own records, not a hospital formulary or stock system.
+- **Reserved stock:** the agent only records the reservation; someone still has to put the units out.
 - **Counting:** one label is one unit. Individual ampoules inside a box are not tracked.
 - **Unscanned items:** the app knows only what was scanned or recorded. Older than 12 hours is shown as stale.
 - **Identity:** there are no logins. Names on records and sign-offs are typed, not verified.

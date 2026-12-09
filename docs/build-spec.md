@@ -193,6 +193,16 @@ These go beyond sections 0-13 and change none of their safety rules.
 - **Runner page (`/runner`):** picked and in-transit transfers, most urgent first. A pick now raises an alert.
 - **Lot tracing:** `GET /api/trace`, read-only.
 
+## 15. Added on 9 December, at the owner's request
+
+These **change** sections 4 and 8: a person no longer confirms every scan or approves every request.
+
+- **MOR:** reference library of items, other spellings and registered lots (`GET /api/mor`).
+- **Self-saving scans:** only when every unit agrees with MOR and nothing recorded is missing (`auto_save_clean_scans`).
+- **Reservation:** the agent picks system requests from the pharmacy store only (`auto_reserve_from_store`).
+- **Unchanged:** a named nurse signs off; only a destination photo confirms arrival.
+- **Forecast timing and weekly trend**, and the design system in [DESIGN.md](DESIGN.md).
+
 ## Summary
 
 **Tracks:** emergency-trolley medicines, by batch, across a pharmacy and three wards.

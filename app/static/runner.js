@@ -38,7 +38,7 @@ async function render() {
           ". That photo confirms arrival."));
   };
 
-  document.getElementById("content").replaceChildren(nameField(),
+  swap(document.getElementById("content"), nameField(),
     el("p", { class: "muted", role: "status" }, tasks.length ? tasks.length + " delivery task(s), most urgent first." : "No deliveries to carry right now."),
     el("div", { class: "cards" }, tasks.map(card)),
     waiting.length ? panel("Waiting for the pharmacy", el("ul", {}, waiting.map((t) => el("li", {},
