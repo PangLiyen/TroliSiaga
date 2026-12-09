@@ -90,7 +90,7 @@ flowchart LR
 7. **Arrive:** only a photo at the destination, matching item and lot, confirms arrival.
 8. **Sign off:** a named nurse signs off. Any use, scan or removal cancels it.
 
-Gateway reports show where each trolley and delivery was last heard. They never change stock or confirm an arrival. The dashboard also shows use by hour of day.
+Gateway reports show where each trolley and delivery was last heard. They never change stock or confirm an arrival. The dashboard also charts units used per item (split by ward) and, one ward at a time, use by hour of day.
 
 The search box on every page lists all items with their usable units. Choosing one shows that item alone; a misspelt name is still searched, with look-alikes listed separately.
 
@@ -165,7 +165,7 @@ Good ward Wi-Fi could also do this. The case for 5G is one connection that does 
 
 | Page | Used for |
 | --- | --- |
-| [`/dashboard`](https://trolisiaga.vercel.app/dashboard) | Building view, shortage risk, stalled transfers, positions, use by hour, expiry moves |
+| [`/dashboard`](https://trolisiaga.vercel.app/dashboard) | Building view, predictive agent, stalled transfers, positions, usage charts, expiry moves |
 | [`/scan`](https://trolisiaga.vercel.app/scan) | Photograph a drawer, review, record use, sign off |
 | [`/pharmacy`](https://trolisiaga.vercel.app/pharmacy) | Transfer queue |
 | [`/runner`](https://trolisiaga.vercel.app/runner) | Delivery tasks for whoever carries them |
@@ -186,7 +186,7 @@ A push to `main` rebuilds the live site, which resets its demo data and timings.
 | Stock by batch, movement log, transfers | **Works** |
 | Forecast, status, replenishment, expiry moves | **Works** |
 | Lot tracing | **Works**. No recall or quarantine action |
-| Runner tasks and use by hour | **Works** |
+| Runner tasks and usage charts | **Works** |
 | Gateway reporting | **Simulated**: the intake works, there is no gateway hardware |
 | Label reading and drawer markers | **Works** on generated sheets |
 | All six pages | **Works**, checked in headless Chrome at 320, 390 and 1280 px |
@@ -264,7 +264,7 @@ AirDropped iPhone photos are HEIC; convert with `sips -s format jpeg IN.heic --o
 - **Recording use:** tapping **Used 1** after photographing a drawer where the unit was already gone takes it off twice. Rescan to correct it.
 - **Data:** the database is temporary on the hosted server. Photos are never stored.
 - **Positions:** gateway reports are simulated, and the intake accepts them without a key. A real gateway would need one. A position says where a tag was heard, not what is inside.
-- **Use by hour:** the seeded history is made up, so its pattern means nothing.
+- **Usage charts:** the seeded history is made up, so its patterns mean nothing.
 - **Not covered:** RFID and integration with hospital systems.
 
 ## Roadmap
